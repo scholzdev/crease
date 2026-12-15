@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CREASE — Free-Fold Origami Tower Defense</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="canvas-root"></div>
+
+    <!-- Minimal editorial HUD -->
+    <header class="hud-top">
+      <div class="brand">
+        <span class="brand-title">CREASE</span>
+        <span class="brand-sub">Origami Puzzles</span>
+      </div>
+
+      <div class="level-bar" id="level-bar"></div>
+
+      <div class="stats">
+        <div class="stat">
+          <span class="stat-label">WELLE</span>
+          <span class="stat-value" id="ui-wave">1 / 6</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">PAPIER</span>
+          <span class="stat-value" id="ui-gold">55</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">LEBEN</span>
+          <span class="stat-value" id="ui-lives">10</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button id="btn-wave" class="btn-primary">Welle starten</button>
+        <button id="btn-pause" class="btn-ghost" title="Taktik-Pause (Taste P)">⏸</button>
+        <button id="btn-speed" class="btn-ghost" title="Spieltempo 1× / 2×">1×</button>
+        <button id="btn-flipview" class="btn-ghost" title="Blatt umdrehen (Taste F)">⇅</button>
+        <button id="btn-collection" class="btn-ghost" title="Sammlung: Türme & Falten (Taste C)">📖</button>
+        <button id="btn-mute" class="btn-ghost" title="Ton an/aus (Taste M)">🔊</button>
+        <button id="btn-reset" class="btn-ghost" title="Neu starten">↺</button>
+        <button id="btn-menu" class="btn-ghost" title="Hauptmenü (Esc)">☰</button>
+      </div>
+    </header>
+
+    <div class="puzzle-banner" id="puzzle-banner">
+      <strong id="puzzle-title">Puzzle 1: Die Klippe</strong>
+      <span id="puzzle-goal"></span>
+      <div class="wave-intel" id="wave-intel"></div>
+    </div>
+
+    <!-- Interactive Step-by-Step Tutorial Card -->
+    <aside class="tutorial-card hidden" id="tutorial-card">
+      <div class="tut-head">
+        <span class="tut-step" id="tut-step">TUTORIAL 1 / 6</span>
+        <button class="tut-skip" id="tut-skip" title="Tutorial beenden">Überspringen ×</button>
+      </div>
+      <strong id="tut-title">Kamera drehen</strong>
+      <p id="tut-desc">Halte Linksklick gedrückt und ziehe, um das Origami-Blatt frei in 3D zu drehen.</p>
+      <div class="tut-bar"><div class="tut-bar-fill" id="tut-bar-fill"></div></div>
+    </aside>
+
+    <!-- Hover Stats Inspector (shown above bottom dock on hover) -->
+    <div id="hover-info" class="hover-info hidden"></div>
+
+    <!-- Bottom control dock: Build Towers + Place Custom Folds + Toggle Your Folds -->
+    <footer class="hud-bottom">
+      <div class="dock-section">
+        <span class="dock-label">TÜRME (Feld anklicken)</span>
+        <div class="dock-row">
+          <button class="tool-btn active" data-mode="tower" data-type="watchtower">
+            <span class="swatch swatch-white"></span>
+            <span>
+              <strong>Wachturm</strong>
+              <small>60 · Schnell</small>
+            </span>
+          </button>
+          <button class="tool-btn" data-mode="tower" data-type="crane">
+            <span class="swatch swatch-blue"></span>
+            <span>
+              <strong>Kranich</strong>
+              <small>90 · Sniper</small>
+            </span>
+          </button>
+          <button class="tool-btn" data-mode="tower" data-type="mortar">
+            <span class="swatch swatch-ochre"></span>
+            <span>
+              <strong>Mörser</strong>
+              <small>80 · Splash</small>
+            </span>
+          </button>
+          <button class="tool-btn" data-mode="tower" data-type="prism">
+            <span class="swatch swatch-prism"></span>
+            <span>
+              <strong>Prisma</strong>
+              <small>85 · Laser</small>
+            </span>
+          </button>
+          <button class="tool-btn" data-mode="tower" data-type="ink">
+            <span class="swatch swatch-ink"></span>
+            <span>
+              <strong>Tinte</strong>
+              <small>75 · Rorschach</small>
+            </span>
+          </button>
+          <button class="tool-btn" data-mode="tower" data-type="ridge" data-extra="1">
+            <span class="swatch swatch-ridge"></span>
+            <span>
+              <strong>Gratwächter</strong>
+              <small>95 · nur Wand</small>
+            </span>
+          </button>
+          <button class="tool-btn" data-mode="tower" data-type="snapper" data-extra="1">
+            <span class="swatch swatch-snapper"></span>
+            <span>
+              <strong>Klappmaul</strong>
+              <small>70 · Scharnier</small>
+            </span>
+          </button>
+          <button class="tool-btn" data-mode="tower" data-type="stapler" data-extra="1">
+            <span class="swatch swatch-stapler"></span>
+            <span>
+              <strong>Tacker</strong>
+              <small>40 · nur flach</small>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div class="dock-divider"></div>
+
+      <div class="dock-section">
+        <span class="dock-label">FALZEN & KIRIGAMI</span>
+        <div class="dock-row">
+          <button class="tool-btn fold-tool" data-mode="fold" data-type="wall">
+            <span class="swatch swatch-terra"></span>
+            <span>
+              <strong>90° Wand</strong>
+              <small>45 · Klippe</small>
+            </span>
+          </button>
+          <button class="tool-btn fold-tool" data-mode="fold" data-type="pleat">
+            <span class="swatch swatch-pleat"></span>
+            <span>
+              <strong>Pleat</strong>
+              <small>65 · Stauchen</small>
+            </span>
+          </button>
+          <button class="tool-btn fold-tool" data-mode="fold" data-type="flip">
+            <span class="swatch swatch-flip"></span>
+            <span>
+              <strong>180° Flip</strong>
+              <small>80 · Umschlag</small>
+            </span>
+          </button>
+          <button class="tool-btn fold-tool" data-mode="kirigami" data-type="kirigami">
+            <span class="swatch swatch-kirigami"></span>
+            <span>
+              <strong>Kirigami</strong>
+              <small>50 · 1×1 Podest</small>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div class="dock-divider"></div>
+
+      <div class="dock-section dock-folds">
+        <span class="dock-label">DEINE FALZEN (1–5)</span>
+        <div class="dock-row" id="my-folds-row">
+          <span class="empty-hint">Noch keine Falz geritzt</span>
+        </div>
+      </div>
+    </footer>
+
+    <div id="toast" class="toast hidden"></div>
+    <!-- 1-of-3 Origami Relic Draft between waves (Free Play) -->
+    <div id="relic-overlay" class="overlay hidden">
+      <div class="relic-card-wrap">
+        <h2>Wähle 1 Origami-Relikt</h2>
+        <p class="relic-sub">Forme deine Strategie für die nächsten Wellen</p>
+        <div class="relic-grid" id="relic-grid"></div>
+      </div>
+    </div>
+
+    <!-- Hauptmenü; steht vor der Sammlung, damit die Sammlung darüber liegt -->
+    <div id="main-menu" class="overlay hidden">
+      <div class="overlay-card menu-card" role="dialog" aria-modal="true" aria-labelledby="menu-title" tabindex="-1">
+        <h2 id="menu-title">CREASE</h2>
+        <p>Origami Puzzles</p>
+        <div class="menu-page" data-page="main">
+          <button type="button" class="btn-primary" data-act="play">Spielen</button>
+          <button type="button" class="btn-ghost-text" data-act="levels">Level wählen</button>
+          <button type="button" class="btn-ghost-text" data-act="tutorial">Tutorial</button>
+          <button type="button" class="btn-ghost-text" data-act="collection">Sammlung</button>
+          <button type="button" class="btn-ghost-text" data-act="settings">Einstellungen</button>
+          <button type="button" class="btn-ghost-text" data-act="close">Zurück zum Spiel</button>
+        </div>
+        <div class="menu-page" data-page="levels" hidden>
+          <div id="menu-levels" class="menu-levels"></div>
+          <button type="button" class="btn-ghost-text" data-act="main">Zurück</button>
+        </div>
+        <div class="menu-page" data-page="settings" hidden>
+          <button type="button" id="menu-sound" class="btn-ghost-text"></button>
+          <button type="button" id="menu-speed" class="btn-ghost-text"></button>
+          <button type="button" id="menu-reset" class="btn-ghost-text"></button>
+          <button type="button" class="btn-ghost-text" data-act="main">Zurück</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sammlung: Türme & Falten mit Live-Vorschau -->
+    <div id="collection-overlay" class="overlay hidden">
+      <div class="collection-card" role="dialog" aria-modal="true" aria-labelledby="collection-title" tabindex="-1">
+        <header class="collection-head">
+          <div class="collection-titles">
+            <h2 id="collection-title">Sammlung</h2>
+            <p class="relic-sub">Türme und Falten im Überblick</p>
+          </div>
+          <div class="collection-tabs" role="tablist">
+            <button type="button" class="collection-tab" role="tab" data-tab="tower" aria-selected="true">Türme <span class="collection-count"></span></button>
+            <button type="button" class="collection-tab" role="tab" data-tab="fold" aria-selected="false">Falten <span class="collection-count"></span></button>
+          </div>
+          <button type="button" id="collection-close" class="btn-ghost" aria-label="Schließen">✕</button>
+        </header>
+        <div class="collection-body">
+          <div id="collection-list" class="collection-list"></div>
+          <div class="collection-detail">
+            <div class="collection-stage">
+              <canvas id="collection-canvas"></canvas>
+              <button type="button" id="collection-pause" class="collection-pause" aria-label="Animation anhalten">⏸</button>
+            </div>
+            <p id="collection-hint" class="collection-hint"></p>
+            <div id="collection-text"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="overlay" class="overlay hidden">
+      <div class="overlay-card">
+        <h2 id="overlay-title">Sieg!</h2>
+        <p id="overlay-desc">Alle Papier-Käfer abgewehrt.</p>
+        <div class="overlay-actions">
+          <button id="overlay-btn" class="btn-ghost-text">Nochmal</button>
+          <button id="overlay-next" class="btn-primary">Nächstes Puzzle →</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
