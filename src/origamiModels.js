@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createInkBrushVariant } from './inkBrushVariants.js';
 
 const SHARED_SHADOW_GEO = new THREE.CircleGeometry(1, 20);
 SHARED_SHADOW_GEO.rotateX(-Math.PI / 2);
 SHARED_SHADOW_GEO.userData.shared = true;
 
-const gltfLoader = new GLTFLoader();
+const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // models are meshopt-compressed (gltf-transform)
 const glbCache = new Map();
 const MODEL_ROOT = `${(import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/')}models/`;
 const TOWER_MODEL_BASE = `${MODEL_ROOT}towers/`;
@@ -170,6 +171,7 @@ function upgradeTowerWithGlb(group, model, opts = {}) {
 
     const box = new THREE.Box3();
     const groundBox = new THREE.Box3();
+    clone.updateMatrixWorld(true); // quantized GLBs carry their scale on parent nodes; expandByObject only refreshes the child itself
     clone.traverse((child) => {
       if (child.isMesh && child.visible) {
         box.expandByObject(child);

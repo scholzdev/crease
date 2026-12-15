@@ -1,9 +1,10 @@
 import { Group } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 export const INK_COLORS = Object.freeze(['indigo', 'red', 'gold', 'turquoise', 'ember']);
 
-const loader = new GLTFLoader();
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // models are meshopt-compressed (gltf-transform)
 const cache = new Map();
 const PARTS_BASE = `${(import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/')}models/towers/ink-parts/`;
 
