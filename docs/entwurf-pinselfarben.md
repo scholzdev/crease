@@ -66,7 +66,56 @@ Jede Farbe gibt dem Tinte-Turm einen Effekt, zum Beispiel:
 - **Gut:** echte taktische Entscheidung, passt zum Puzzle-Charakter.
 - **Schwach:** Die Puzzles sind auf genaue Lösungen abgestimmt. Neue Effekte können Lösungen brechen oder Abkürzungen schaffen.
 
-## Meine Empfehlung
+## Entscheidung: C, Farben mit Spielwirkung (Stand 15.12.)
+
+### Was der Pinsel heute macht
+
+Der Schuss trifft einen Bodenkäfer und hinterlässt eine Tintenpfütze auf der Straße. Die Pfütze hält 9,5 Sekunden, bremst um 40 % und macht 15 Schaden pro Sekunde. Sie wirkt nur auf der Papierseite, auf der sie liegt. Ein 180°-Flip stempelt die Pfütze als Rorschach-Kopie an die Spiegelstelle. Flieger trifft der Pinsel nicht.
+
+### Vorschlag: Die Tinte bestimmt den Effekt
+
+Die Modelle trennen Spitze und Tinte bereits. Für den Anfang reicht es, wenn **die Tinte den Effekt der Pfütze** bestimmt. Die Spitze bleibt Optik (oder später: Form des Strichs, siehe unten).
+
+| Tinte | Pfütze bewirkt | Falt-Twist |
+| --- | --- | --- |
+| **Indigo** (Standard) | wie heute: −40 % Tempo, 15 Schaden/s | Rorschach-Kopie wie heute |
+| **Siegellack-Rot** | kein Schaden, aber Käfer darauf nehmen **+35 % Schaden von allen Türmen** | Die Kopie zeichnet zwei Engstellen gleichzeitig. Das ist stark mit Mörser und Kranich. |
+| **Blattgold** | wenig Schaden, aber Käfer, die darauf sterben, geben **+60 % Papier** | Gold-Rorschach bringt doppelten Ertrag. Wirtschafts-Pinsel fürs freie Spiel. |
+| **Türkis** (durchscheinend) | Die Tinte **sickert durchs Papier** und wirkt **oben und unten** zugleich, mit schwächerem Effekt (−25 % Tempo) | die einzige Antwort auf Unterseiten-Käfer, ohne das Blatt zu flippen |
+| **Glut** | **Brand**: 35 Schaden/s, hält nur 4 s, springt auf Pfützen in der Nähe über | Die Rorschach-Kopie entzündet die Spiegelseite. Risiko: Brand auf einer Wand frisst die Falz an. Die Wand klappt früher zurück, und Glut wäre die einzige Tinte mit Nachteil. |
+
+Ideen für die **Spitze** (später, wenn eine zweite Ebene gewollt ist):
+
+| Spitze | Strich |
+| --- | --- |
+| Indigo | **Tupfer**: eine runde Pfütze am Ziel (heute) |
+| Rot | **Strich**: ein langer, schmaler Streifen entlang der Straße |
+| Gold | **Spritzer**: drei kleine Pfützen, verteilt |
+| Türkis | **Lasur**: groß, aber halbe Stärke, hält doppelt so lange |
+| Glut | **Siegel**: keine Pfütze, dafür ein starker Einzeltreffer mit Betäubung |
+
+### Wie man die Farbe wählt, ohne neue Währung
+
+- Der Pinsel startet in Indigo. **Beim Hochfalten auf Lv 2** (kostet 55 Papier, gibt es schon) wählt man eine Tinte. Damit wird das Papier im Level zur Währung, und eine zweite Währung ist nicht nötig.
+- **Freigeschaltet** werden die Tinten durch Puzzles (Variante A): z. B. P2 → Rot, P4 → Türkis, P6 → Gold, P8 → Glut.
+- Jedes Puzzle kann in `allow` festlegen, welche Tinten erlaubt sind. So bleiben die Puzzle-Lösungen kontrollierbar.
+
+### Was der Umbau braucht
+
+1. Die Pfütze bekommt einen Typ: `spawnInkBlotch(x, z, side, isRorschach, ink)` mit Farbe pro Typ statt fest `0x22294a`.
+2. Den Effekt pro Typ in der Gegnerschleife (heute fest −40 %/15 DPS, `main.js` ~3209). Türkis prüft beide Seiten, Glut braucht Übersprung und Wandschaden.
+3. Gold- und Rot-Bonus in `damageEnemy` (Belohnung und Schadensfaktor).
+4. Das Turmmodell auf `createInkBrushVariant` umstellen. Die GLB-Teile liegen schon in `public/models/towers/ink-parts/`.
+5. Eine Tinten-Auswahl beim Hochfalten (kleines Menü wie die Relikt-Wahl) und eine Anzeige in Hover-Info und Sammlung (`collectionData.js`).
+6. `verify_balance.mjs` erweitern: Jede Tinte muss in den erlaubten Puzzles getestet werden, damit kein Puzzle trivial wird.
+
+### Offene Fragen
+
+1. Soll Glut einen Nachteil haben (Wandschaden) oder nur stark und kurz sein?
+2. Bleibt die Spitze reine Optik, oder soll sie die Strichform ändern (25 Kombinationen, viel mehr Balancing)?
+3. Wahl der Tinte beim Bau, beim Hochfalten (Vorschlag) oder vor dem Level?
+
+## Meine Empfehlung (vor der Entscheidung)
 
 **A jetzt, B später, wenn es mehr zu kaufen gibt.**
 

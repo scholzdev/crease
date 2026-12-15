@@ -1011,7 +1011,7 @@ function snapBurst(t) {
   for (const e of enemies) {
     if (e.dead) continue;
     if (biome !== 'vellum' && e.currentSide !== t.currentSide) continue;
-    if (t.worldPos.distanceTo(e.worldPos) <= radius) damageEnemy(e, dmg);
+    if (t.worldPos.distanceTo(e.worldPos) <= radius) damageEnemy(e, dmg, t);
   }
   spawnShockRing(t.worldPos, t.def.color, radius);
   playShotSound(220);
@@ -1085,7 +1085,13 @@ function rotateTower(tower) {
   tower.facingTurns = (tower.facingTurns || 0) + 1;
   tower.pop = Math.min(tower.pop ?? 1, 0.78);
   playPaperFoldSound(false);
-  showTowerHoverInfo(tower.type, !!tower.wallBoost, tower);
+  if (tower !== panelTower) showTowerHoverInfo(tower.type, !!tower.wallBoost, tower);
+}
+
+// 75 % of what the player actually paid; free starter towers only refund their upgrades.
+function refundFor(tower) {
+  const upgradesSpent = UPGRADE_COST.slice(1, tower.level).reduce((a, b) => a + b, 0);
+  return Math.round(((tower.paid ? tower.def.cost : 0) + upgradesSpent) * 0.75);
 }
 
 function unfoldTower(tower) {
@@ -1100,10 +1106,9 @@ function unfoldTower(tower) {
   towers.splice(idx, 1);
   spawnConfetti(tower.worldPos, tower.def.color, 8);
   playPaperFoldSound(false);
+  if (tower === panelTower) closeTowerPanel();
   if (!DEV_MODE) {
-    const upgradesSpent = UPGRADE_COST.slice(1, tower.level).reduce((a, b) => a + b, 0);
-    const totalSpent = (tower.paid ? tower.def.cost : 0) + upgradesSpent;
-    const refund = Math.round(totalSpent * 0.75);
+    const refund = refundFor(tower);
     state.gold += refund;
     showToast(`${tower.def.name} aufgefaltet (+${refund} Papier)`);
   } else {
@@ -1123,7 +1128,7 @@ function upgradeTower(tower) {
   }
   const cost = UPGRADE_COST[tower.level];
   if (!DEV_MODE && state.gold < cost) {
-    showToast(`Hochfalten auf Lv ${tower.level + 1} kostet ${cost} Papier!`);
+    showToast(`Es fehlen ${cost - state.gold} Papier für Lv ${tower.level + 1}.`);
     return;
   }
   if (!DEV_MODE) state.gold -= cost;
@@ -1435,7 +1440,7 @@ function firePrismLaser(tower, target, dmg) {
       const cz = segA.z + ab.z * t;
       if (Math.hypot(e.worldPos.x - cx, e.worldPos.z - cz) < 0.92) {
         hitSet.add(e.id);
-        damageEnemy(e, segDmg);
+        damageEnemy(e, segDmg, tower);
         spawnShockRing(e.worldPos, ringColor, 0.75);
       }
     }
@@ -1537,6 +1542,7 @@ function fireProjectile(tower, target, wallBoost, wallDir) {
     flatDir.normalize();
     const dir = aimVec.clone().normalize();
     projectiles.push({
+      tower,
       mesh,
       pos: worldOrigin.clone(),
       dir,
@@ -1552,6 +1558,7 @@ function fireProjectile(tower, target, wallBoost, wallDir) {
     });
   } else {
     projectiles.push({
+      tower,
       mesh,
       pos: worldOrigin.clone(),
       target,
@@ -1669,7 +1676,7 @@ function removeEnemyVisuals(e) {
   }
 }
 
-function damageEnemy(e, amount) {
+function damageEnemy(e, amount, source = null) {
   if (e.dead) return;
   e.hp -= amount;
   const hpBg = e.mesh.userData.hpBg;
@@ -1681,6 +1688,7 @@ function damageEnemy(e, amount) {
 
   if (e.hp <= 0) {
     e.dead = true;
+    if (source) source.kills = (source.kills || 0) + 1;
     removeEnemyVisuals(e);
     const baseReward = e.isScorpion ? 65 : e.isBoss ? 45 : 14;
     state.gold += Math.round(baseReward * (state.relics.has('paperBonus') ? 1.25 : 1));
@@ -1743,7 +1751,8 @@ function updateHover(clientX, clientY) {
         hoveredTowerUnit = tower;
         const boosted = !!tower.wallBoost;
         const effRange = tower.def.range * (boosted ? 1.75 : 1.0);
-        showTowerHoverInfo(tower.type, boosted, tower);
+        if (tower === panelTower) hideHoverInfo();
+        else showTowerHoverInfo(tower.type, boosted, tower);
         rangeRing.position.set(tower.worldPos.x, 0.06, tower.worldPos.z);
         rangeRing.scale.setScalar(effRange);
         rangeRing.material.color.setHex(boosted ? 0xb85346 : 0x242938);
@@ -1958,17 +1967,18 @@ window.addEventListener('pointerup', (e) => {
 
   // Clean short click -> build tower, Kirigami pop-up, or place crease!
   updateHover(e.clientX, e.clientY);
+  if (hoveredTowerUnit) {
+    openTowerPanel(hoveredTowerUnit);
+    updateHover(e.clientX, e.clientY);
+    return;
+  }
+  closeTowerPanel();
   if (state.toolMode === 'fold' && hoveredCrease) {
     addCustomFold(hoveredCrease, state.toolType);
     return;
   }
   if (state.toolMode === 'kirigami' && hoveredTile && hoveredTile.valid) {
     placeKirigamiCut(hoveredTile.col, hoveredTile.row);
-    updateHover(e.clientX, e.clientY);
-    return;
-  }
-  if (state.toolMode === 'tower' && hoveredTowerUnit) {
-    rotateTower(hoveredTowerUnit);
     updateHover(e.clientX, e.clientY);
     return;
   }
@@ -2084,6 +2094,10 @@ window.addEventListener('keydown', (e) => {
       e.preventDefault();
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     }
+    return;
+  }
+  if (e.key === 'Escape' && !e.repeat && panelTower) {
+    closeTowerPanel();
     return;
   }
   if (e.key === 'Escape' && !e.repeat) {
@@ -2291,29 +2305,43 @@ tutSkipBtn.addEventListener('click', () => {
 
 let dockHoverActive = false;
 
-function showTowerHoverInfo(type, boosted = false, towerObj = null) {
-  infoEnemy = null;
-  const d = TOWER_DEFS[type];
-  if (!d) return;
-  const lvl = towerObj ? towerObj.level : 1;
+// Displayed stats of a tower type at a level; towerObj (optional) adds its tile bonuses. Shared by hover info and tower panel.
+function towerStats(d, lvl, towerObj = null, boosted = false) {
   const tileKey = towerObj ? `${towerObj.col},${towerObj.row}` : '';
   const tBiome = towerObj ? getTileBiome(towerObj.col, towerObj.row) : 'cream';
   const onGoldWing = tBiome === 'gold';
-  const onGold = towerObj && (goldSealTiles.has(tileKey) || onGoldWing);
+  const onGold = !!towerObj && (goldSealTiles.has(tileKey) || onGoldWing);
   const onVellum = tBiome === 'vellum';
-  const onKirigami = towerObj && kirigamiTiles.has(tileKey);
+  const onKirigami = !!towerObj && kirigamiTiles.has(tileKey);
   const lvlMult = 1 + (lvl - 1) * 0.4;
   const rateMult = (1 + (lvl - 1) * 0.15) * (onGoldWing ? 1.45 : 1);
   const sealMult = (towerObj && goldSealTiles.has(tileKey) ? 1.5 : 1) * (onGoldWing ? 1.5 : 1);
   const dmg = Math.round(d.damage * lvlMult * sealMult * (boosted ? 1.38 : 1));
   const rate = d.fireRate * rateMult;
-  const rng = (d.range * (boosted ? (onKirigami ? 1.55 : 1.75) : 1)).toFixed(1);
-  const dps = (dmg * rate).toFixed(0);
+  return {
+    dmg,
+    rate,
+    dps: Math.round(dmg * rate),
+    rng: d.range * (boosted ? (onKirigami ? 1.55 : 1.75) : 1),
+    snapDmg: d.snap ? Math.round(d.snap.damage * lvlMult * sealMult) : 0,
+    onGold,
+    onVellum,
+    onKirigami,
+  };
+}
+
+function showTowerHoverInfo(type, boosted = false, towerObj = null) {
+  infoEnemy = null;
+  const d = TOWER_DEFS[type];
+  if (!d) return;
+  const lvl = towerObj ? towerObj.level : 1;
+  const { dmg, rate, dps, rng: range, onGold, onVellum, onKirigami, snapDmg } = towerStats(d, lvl, towerObj, boosted);
+  const rng = range.toFixed(1);
   const biomeTag = (onVellum ? ' · Pergament' : onKirigami ? ' · Kirigami' : onGold ? ' ★' : '') + (towerObj?.dormant ? ' · RUHT' : '');
-  const rotHint = ' · Klick / [R] Drehen (+35% DMG & +20% Reichw. im Front-Kegel)';
+  const rotHint = towerObj ? ' · Klick = Details · [R] Drehen (+35% DMG & +20% Reichw. im Front-Kegel)' : ' · [R] Drehen (+35% DMG & +20% Reichw. im Front-Kegel)';
   const upgHint = towerObj && !(currentLevel.lockTowers && !DEV_MODE)
     ? lvl < 3
-      ? ` · [U] Lv ${lvl + 1} (${lvl === 1 ? 55 : 85}P) · Rechtsklick = Auffalten`
+      ? ` · [U] Lv ${lvl + 1} (${UPGRADE_COST[lvl]}P) · Rechtsklick = Auffalten`
       : ' · Max Lv · Rechtsklick = Auffalten'
     : '';
   hoverInfoEl.innerHTML = `
@@ -2325,7 +2353,7 @@ function showTowerHoverInfo(type, boosted = false, towerObj = null) {
     <div class="hi-stats">
       ${
         d.snap
-          ? `<div class="hi-stat"><span>Schnapp</span><b class="${onGold ? 'hi-boost' : ''}">${Math.round(d.snap.damage * lvlMult * sealMult)} Schaden im Umkreis</b></div>`
+          ? `<div class="hi-stat"><span>Schnapp</span><b class="${onGold ? 'hi-boost' : ''}">${snapDmg} Schaden im Umkreis</b></div>`
           : `<div class="hi-stat"><span>DMG</span><b class="${boosted || onGold ? 'hi-boost' : ''}">${dmg}</b></div>
       <div class="hi-stat"><span>Tempo</span><b>${rate.toFixed(2)}/s</b></div>
       <div class="hi-stat"><span>DPS</span><b class="${boosted || onGold ? 'hi-boost' : ''}">${dps}</b></div>`
@@ -2338,6 +2366,110 @@ function showTowerHoverInfo(type, boosted = false, towerObj = null) {
   `;
   hoverInfoEl.classList.remove('hidden');
 }
+
+// ============================================================
+// TOWER PANEL: click a tower -> stats, next-level preview, upgrade / rotate / unfold
+// ============================================================
+const towerPanelEl = document.getElementById('tower-panel');
+let panelTower = null;
+let panelKey = '';
+const _panelPos = new THREE.Vector3();
+
+function openTowerPanel(tower) {
+  panelTower = tower;
+  panelKey = '';
+  hideHoverInfo();
+  towerPanelEl.classList.remove('hidden');
+  updateTowerPanel();
+}
+
+function closeTowerPanel() {
+  panelTower = null;
+  towerPanelEl.classList.add('hidden');
+}
+
+// Runs every frame while open: follows the tower on screen, redraws only when something shown changed.
+function updateTowerPanel() {
+  const t = panelTower;
+  const locked = currentLevel.lockTowers && !DEV_MODE;
+  const key = [t.level, state.gold, t.kills || 0, !!t.wallBoost, !!t.dormant, t.currentSide, locked].join('|');
+  if (key !== panelKey) {
+    panelKey = key;
+    renderTowerPanel(t, locked);
+  }
+  _panelPos.copy(t.worldPos);
+  _panelPos.y += 1.2;
+  scene.localToWorld(_panelPos).project(camera);
+  const sx = (_panelPos.x * 0.5 + 0.5) * window.innerWidth;
+  const sy = (-_panelPos.y * 0.5 + 0.5) * window.innerHeight;
+  const w = towerPanelEl.offsetWidth;
+  const h = towerPanelEl.offsetHeight;
+  // Right of the tower, flipped to the left near the screen edge, always fully on screen.
+  const x = sx + 40 + w > window.innerWidth - 12 ? sx - 40 - w : sx + 40;
+  const y = Math.min(Math.max(sy - h / 2, 80), window.innerHeight - h - 130);
+  towerPanelEl.style.transform = `translate(${Math.round(Math.max(12, x))}px, ${Math.round(Math.max(12, y))}px)`;
+}
+
+function renderTowerPanel(t, locked) {
+  const d = t.def;
+  const boosted = !!t.wallBoost;
+  const now = towerStats(d, t.level, t, boosted);
+  const next = t.level < 3 ? towerStats(d, t.level + 1, t, boosted) : null;
+  const tags = [
+    boosted && !now.onKirigami && '90°-Wand-Boost',
+    now.onKirigami && 'Kirigami-Podest',
+    now.onGold && 'Goldsiegel ★',
+    now.onVellum && 'Pergament',
+    t.currentSide === 'bottom' && 'Unterseite',
+    t.dormant && 'Ruht',
+  ].filter(Boolean);
+  const row = (label, a, b) => `<span>${label}</span><b>${a}</b><b class="tp-next">${b ?? ''}</b>`;
+  const fmtRate = (r) => `${r.toFixed(2).replace('.', ',')}/s`;
+  const stats = d.snap
+    ? row('Schnapp', now.snapDmg, next && `→ ${next.snapDmg}`)
+    : row('Schaden', now.dmg, next && `→ ${next.dmg}`) +
+      row('Tempo', fmtRate(now.rate), next && `→ ${fmtRate(next.rate)}`) +
+      row('DPS', now.dps, next && `→ ${next.dps}`);
+  const cost = UPGRADE_COST[t.level];
+  const short = !DEV_MODE && next && state.gold < cost;
+  const pips = [1, 2, 3].map((n) => `<i class="tp-pip ${n <= t.level ? 'on' : ''}"></i>`).join('');
+  towerPanelEl.innerHTML = `
+    <div class="tp-head">
+      <div><strong>${d.name}</strong><small>${d.role}</small></div>
+      <button type="button" class="tp-close" data-act="close" aria-label="Schließen">✕</button>
+    </div>
+    <div class="tp-level">${pips}<span>Lv ${t.level} von 3</span></div>
+    ${tags.length ? `<div class="tp-tags">${tags.map((x) => `<span>${x}</span>`).join('')}</div>` : ''}
+    <div class="tp-stats">
+      ${stats}
+      ${row('Reichweite', now.rng.toFixed(1).replace('.', ','), '')}
+      ${d.splash > 0 ? row('Splash', d.splash.toFixed(1).replace('.', ','), '') : ''}
+      ${row('Kills', t.kills || 0, '')}
+    </div>
+    <p class="tp-note">${d.wallNote}</p>
+    <div class="tp-actions">
+      ${locked
+        ? '<span class="tp-locked">Fest verankert</span>'
+        : next
+          ? `<button type="button" class="tp-upgrade ${short ? 'short' : ''}" data-act="upgrade">Hochfalten · ${cost}</button>`
+          : '<span class="tp-locked">Max-Stufe</span>'}
+      <button type="button" data-act="rotate" aria-label="Drehen" title="Drehen (R)">↻</button>
+      ${locked ? '' : `<button type="button" data-act="unfold">Auffalten +${DEV_MODE ? 0 : refundFor(t)}</button>`}
+    </div>
+    <p class="tp-keys">U hochfalten · R drehen · Rechtsklick auffalten</p>
+  `;
+}
+
+towerPanelEl.addEventListener('click', (e) => {
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  const t = panelTower;
+  if (!act || !t) return;
+  if (act === 'close') closeTowerPanel();
+  else if (act === 'upgrade') upgradeTower(t);
+  else if (act === 'rotate') rotateTower(t);
+  else if (act === 'unfold') unfoldTower(t);
+  e.currentTarget.blur?.();
+});
 
 function showFoldHoverInfo(type) {
   infoEnemy = null;
@@ -2717,6 +2849,7 @@ function showEndScreen(victory) {
 }
 
 function loadLevel(idx) {
+  closeTowerPanel();
   resetBoardFlip();
   currentLevelIndex = idx;
   currentLevel = LEVELS[idx];
@@ -3473,7 +3606,7 @@ function animate() {
         const yDist = Math.abs(p.pos.y - e.worldPos.y);
         if (xzDist < 1.05 && yDist < 1.3) {
           p.hitIds.add(e.id);
-          damageEnemy(e, p.damage);
+          damageEnemy(e, p.damage, p.tower);
           spawnShockRing(e.worldPos, 0xc99649, 0.85);        }
       }
     } else {
@@ -3493,11 +3626,11 @@ function animate() {
           spawnShockRing(p.target.worldPos, p.color, p.splash);
           for (const e of enemies) {
             if (!e.dead && (!p.side || e.currentSide === p.side) && e.worldPos.distanceTo(p.target.worldPos) <= p.splash) {
-              damageEnemy(e, p.damage);
+              damageEnemy(e, p.damage, p.tower);
             }
           }
         } else {
-          damageEnemy(p.target, p.damage);
+          damageEnemy(p.target, p.damage, p.tower);
           if (p.slow && !p.target.dead) {
             p.target.slowMult = p.slow.mult;
             p.target.slowTimer = p.slow.time;
@@ -3562,6 +3695,7 @@ function animate() {
     }
   }
 
+  if (panelTower) updateTowerPanel();
   if (infoEnemy && !infoEnemy.dead && (hoverRefreshTimer -= rawDt) <= 0) {
     hoverRefreshTimer = 0.2;
     showEnemyHoverInfo(infoEnemy);

@@ -442,6 +442,166 @@ html, body {
   color: rgba(246, 242, 232, 0.85);
 }
 
+/* Tower panel: positioned next to its tower by main.js (transform) */
+.tower-panel {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 280px;
+  background: var(--glass);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  color: var(--ink);
+  font-size: 12px;
+  box-shadow: 0 10px 28px rgba(36, 41, 56, 0.18);
+  z-index: 16;
+}
+
+.tower-panel.hidden {
+  display: none;
+}
+
+.tp-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.tp-head strong {
+  display: block;
+  font-size: 14px;
+}
+
+.tp-head small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.tower-panel button {
+  font: inherit;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tower-panel button:hover {
+  background: rgba(36, 41, 56, 0.06);
+}
+
+.tower-panel .tp-close {
+  border: none;
+  padding: 2px 6px;
+  color: var(--muted);
+}
+
+.tp-level {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.tp-level span {
+  margin-left: 6px;
+  color: var(--muted);
+}
+
+.tp-pip {
+  width: 18px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(36, 41, 56, 0.12);
+}
+
+.tp-pip.on {
+  background: var(--ink);
+}
+
+.tp-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.tp-tags span {
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(184, 83, 70, 0.12);
+  color: var(--terracotta);
+}
+
+.tp-stats {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 3px 10px;
+  margin: 10px 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-stats span {
+  color: var(--muted);
+}
+
+.tp-stats b {
+  font-weight: 600;
+  text-align: right;
+}
+
+.tp-next {
+  color: #4f7a3a;
+}
+
+.tp-note {
+  margin: 0 0 10px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.tp-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.tower-panel .tp-upgrade {
+  flex: 1;
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+
+.tower-panel .tp-upgrade:hover {
+  background: #3a4054;
+}
+
+.tower-panel .tp-upgrade.short {
+  background: transparent;
+  color: var(--terracotta);
+  border-color: var(--terracotta);
+}
+
+.tp-locked {
+  flex: 1;
+  color: var(--muted);
+}
+
+.tp-keys {
+  margin: 8px 0 0;
+  font-size: 10px;
+  color: var(--muted);
+}
+
 .btn-ghost.active {
   background: var(--terracotta);
   color: #fff;
