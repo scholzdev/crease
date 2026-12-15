@@ -28,7 +28,7 @@ export const TOWER_INFO = {
   },
   ink: {
     blurb: 'Nasse Tinte. Der Kalligrafie-Pinsel klatscht Tinte auf die Straße, die Käfer bremst und ätzt.',
-    pros: ['Bremst Käfer auf den Tintenflecken', 'Flächenschaden um den Einschlag'],
+    pros: ['Bremst Käfer auf den Tintenflecken', 'Flächenschaden um den Einschlag', 'Beim Hochfalten auf Lv 2 wählst du eine Tinte: Rot (verwundbar), Türkis (oben und unten), Gold (mehr Papier) oder Glut (Brand)'],
     cons: ['Langsame Feuerrate', 'Trifft Flieger nur von einer Wand oder einem Kirigami-Podest aus'],
     tip: 'Ein 180°-Flip stempelt die nasse Tinte als Rorschach-Abdruck an die Spiegelstelle über der Falzlinie, auf derselben Blattseite.',
   },

@@ -23,13 +23,13 @@ import {
   createScorpionBossMesh,
 } from './origamiModels.js';
 import { LEVELS } from './levels.js';
-import { BOARD_SIZE, GRID_N, TILE_SIZE, TOWER_DEFS, pointToSegDist } from './gameDefs.js';
+import { BOARD_SIZE, GRID_N, TILE_SIZE, TOWER_DEFS, INK_TYPES, INK_KEYS, pointToSegDist } from './gameDefs.js';
 import { isMuted, toggleMuted, playPaperFoldSound, playShotSound } from './audio.js';
 import { evaluatePointThroughFolds as evalFoldsEngine, updateFoldFrames as updateFramesEngine } from './foldEngine.js';
 import { createCollection } from './collection.js';
 import { createMenu } from './menu.js';
-import { writeStored } from './storage.js';
-import { readStored, readStoredList } from './storage.js';
+import { createShop, owns, addSeals, resetShop } from './shop.js';
+import { readStored, writeStored, readStoredList } from './storage.js';
 
 // ============================================================
 // CONFIG & CONSTANTS
@@ -68,6 +68,11 @@ const TOWER_MESH_FACTORIES = {
 const SHOT_PITCH = { crane: 840, mortar: 320, ridge: 520, stapler: 700 };
 
 const FOLD_RULES = { maxUses: 3, priceStep: 0.25, refund: 0.5 };
+// Shop upgrades from the "Falten" shelf apply in every level; read live so a purchase counts at once.
+const foldMaxUses = () => FOLD_RULES.maxUses + (owns('tough-paper') ? 1 : 0);
+const foldPriceStep = () => (owns('soft-fiber') ? 0.15 : FOLD_RULES.priceStep);
+// "Werkstatt" shelf: free play only, so the puzzle solutions stay exact.
+const workshop = (id) => currentLevel.advancedRules && owns(id);
 const FLAT_BLOCKER_FOLDS = ['wall', 'pleat', 'flip'];
 
 const KIRIGAMI_DEF = {
@@ -965,7 +970,7 @@ function placeKirigamiCut(col, row) {
 // ============================================================
 function foldPrice(type) {
   const base = FOLD_TOOL_DEFS[type].cost;
-  return currentLevel.advancedRules ? Math.round(base * (1 + FOLD_RULES.priceStep * customFolds.length)) : base;
+  return currentLevel.advancedRules ? Math.round(base * (1 + foldPriceStep() * customFolds.length)) : base;
 }
 
 function inFoldRegion(f, x, z) {
@@ -1073,6 +1078,7 @@ function placeTower(col, row, type, free = false) {
     facingAngle: initFacing * (Math.PI / 2),
     worldPos: new THREE.Vector3(x, 0.03, z),
     paid: !free && !DEV_MODE,
+    ink: type === 'ink' ? 'indigo' : null,
   });
   if (!free) playPaperFoldSound(false);
   updateUI();
@@ -1088,10 +1094,11 @@ function rotateTower(tower) {
   if (tower !== panelTower) showTowerHoverInfo(tower.type, !!tower.wallBoost, tower);
 }
 
-// 75 % of what the player actually paid; free starter towers only refund their upgrades.
+// 75 % of what the player actually paid (90 % with the free-play shop bonus); free starter towers only refund their upgrades.
 function refundFor(tower) {
   const upgradesSpent = UPGRADE_COST.slice(1, tower.level).reduce((a, b) => a + b, 0);
-  return Math.round(((tower.paid ? tower.def.cost : 0) + upgradesSpent) * 0.75);
+  const rate = workshop('clean-unfold') ? 0.9 : 0.75;
+  return Math.round(((tower.paid ? tower.def.cost : 0) + upgradesSpent) * rate);
 }
 
 function unfoldTower(tower) {
@@ -1117,7 +1124,7 @@ function unfoldTower(tower) {
   updateUI();
 }
 
-function upgradeTower(tower) {
+function upgradeTower(tower, ink = null) {
   if (currentLevel.lockTowers && !DEV_MODE) {
     showToast('Start-Türme sind in diesem Puzzle fest verankert!');
     return;
@@ -1134,13 +1141,17 @@ function upgradeTower(tower) {
   if (!DEV_MODE) state.gold -= cost;
   tower.level++;
   tower.pop = 0.7;
+  if (ink && tower.type === 'ink') {
+    tower.ink = ink;
+    tower.mesh.userData.setInk?.(ink);
+  }
   // Reveal Gold Pagoda Crown on Lv 3 Watchtowers!
   if (tower.level >= 3 && tower.mesh.userData.pagodaCrown) {
     tower.mesh.userData.pagodaCrown.visible = true;
   }
   spawnShockRing(tower.worldPos, 0xc99649, 1.5);
   playPaperFoldSound(false);
-  showToast(`${tower.def.name} hochgefaltet auf Lv ${tower.level}! (+40% DMG)`);
+  showToast(`${tower.def.name} hochgefaltet auf Lv ${tower.level}! (+40% DMG${ink && tower.type === 'ink' ? ` · ${INK_TYPES[ink].name}` : ''})`);
   updateUI();
 }
 
@@ -1199,7 +1210,7 @@ function addCustomFold(cand, type) {
       return false;
     }
   }
-  const maxFolds = DEV_MODE ? 12 : 5;
+  const maxFolds = DEV_MODE ? 12 : owns('big-sheet') ? 6 : 5;
   if (customFolds.length >= maxFolds) {
     showToast(`Maximal ${maxFolds} eigene Falzlinien pro Blatt!`);
     return false;
@@ -1267,17 +1278,17 @@ function toggleCustomFold(index) {
   if (f.cooldown > 0) return;
 
   if (currentLevel.advancedRules) {
-    if (f.uses >= FOLD_RULES.maxUses) {
+    if (f.uses >= foldMaxUses()) {
       removeCustomFold(index, true);
       showToast('Falz gerissen!');
       return;
     }
     f.uses++;
-    if (f.uses >= FOLD_RULES.maxUses) showToast('Falz ausgeleiert: der nächste Knick reißt sie!');
+    if (f.uses >= foldMaxUses()) showToast('Falz ausgeleiert: der nächste Knick reißt sie!');
   }
 
   f.active = !f.active;
-  f.cooldown = f.type === 'flip' ? 3.2 : 1.1;
+  f.cooldown = owns('practiced-hand') ? (f.type === 'flip' ? 2.4 : 0.8) : f.type === 'flip' ? 3.2 : 1.1;
   if (f.type === 'flip') f.stampFired = false;
   playPaperFoldSound(f.type === 'flip');
   // Snap-Salvo Relic: only triggers when game is NOT paused (prevents paused infinite-kill exploit!)
@@ -1356,12 +1367,13 @@ function spawnConfetti(pos, color = 0x26282e, count = 7) {
   }
 }
 
-function spawnInkBlotch(flatX, flatZ, side = 'top', isRorschach = false) {
+function spawnInkBlotch(flatX, flatZ, side = 'top', isRorschach = false, ink = 'indigo', tower = null) {
+  const inkDef = INK_TYPES[ink];
   const group = new THREE.Group();
   const mainDisc = new THREE.Mesh(
     new THREE.CircleGeometry(1.15, 14),
     new THREE.MeshBasicMaterial({
-      color: 0x22294a,
+      color: inkDef.color,
       transparent: true,
       opacity: 0.76,
       side: THREE.DoubleSide,
@@ -1373,7 +1385,7 @@ function spawnInkBlotch(flatX, flatZ, side = 'top', isRorschach = false) {
   const goldCoreDisc = new THREE.Mesh(
     new THREE.CircleGeometry(0.48, 10),
     new THREE.MeshBasicMaterial({
-      color: 0xd9ad55,
+      color: inkDef.core,
       transparent: true,
       opacity: 0.82,
       side: THREE.DoubleSide,
@@ -1393,10 +1405,24 @@ function spawnInkBlotch(flatX, flatZ, side = 'top', isRorschach = false) {
     z: flatZ,
     side,
     age: 0,
-    dur: 9.5,
+    dur: inkDef.dur,
     stampedBy: new Set(),
     isRorschach,
+    ink,
+    tower,
   });
+
+  // Ember ignites nearby puddles on the same side: they turn into fresh ember.
+  if (inkDef.igniteRadius) {
+    for (const b of inkBlotches) {
+      if (b.ink === ink || b.side !== side || Math.hypot(b.x - flatX, b.z - flatZ) > inkDef.igniteRadius) continue;
+      b.ink = ink;
+      b.age = 0;
+      b.dur = inkDef.dur;
+      b.mainDisc.material.color.setHex(inkDef.color);
+      b.goldCoreDisc.material.color.setHex(inkDef.core);
+    }
+  }
 }
 
 function spawnChewedHole(flatX, flatZ) {
@@ -1678,7 +1704,7 @@ function removeEnemyVisuals(e) {
 
 function damageEnemy(e, amount, source = null) {
   if (e.dead) return;
-  e.hp -= amount;
+  e.hp -= amount * (e.inkVuln || 1);
   const hpBg = e.mesh.userData.hpBg;
   const hpFill = e.mesh.userData.hpFill;
   hpBg.visible = true;
@@ -1691,7 +1717,7 @@ function damageEnemy(e, amount, source = null) {
     if (source) source.kills = (source.kills || 0) + 1;
     removeEnemyVisuals(e);
     const baseReward = e.isScorpion ? 65 : e.isBoss ? 45 : 14;
-    state.gold += Math.round(baseReward * (state.relics.has('paperBonus') ? 1.25 : 1));
+    state.gold += Math.round(baseReward * (state.relics.has('paperBonus') ? 1.25 : 1) * (e.inkGold || 1));
     spawnShockRing(e.worldPos, e.isUnderside ? 0xb85346 : 0x242938, e.isBoss ? 1.5 : 0.7);
     spawnConfetti(e.worldPos, e.isUnderside ? 0xf6f2e8 : e.isBoss ? 0xb85346 : 0x26282e, e.isBoss ? 14 : 6);
     updateUI();
@@ -2076,12 +2102,16 @@ function updateBoardFlip(rawDt) {
 }
 
 function isModalOpen() {
-  return menu.isOpen() || collection.isOpen() || !relicOverlay.classList.contains('hidden') || !overlay.classList.contains('hidden');
+  return menu.isOpen() || shop.isOpen() || collection.isOpen() || !relicOverlay.classList.contains('hidden') || !overlay.classList.contains('hidden');
 }
 
 window.addEventListener('keydown', (e) => {
   if (collection.isOpen()) {
     if (e.key.toLowerCase() === 'c' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) collection.close();
+    return;
+  }
+  if (shop.isOpen()) {
+    if (e.key === 'Escape' && !e.repeat && shopFromMenu) shop.close();
     return;
   }
   if (menu.isOpen()) {
@@ -2140,7 +2170,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key.toLowerCase() === 'u' && hoveredTowerUnit) {
-    upgradeTower(hoveredTowerUnit);
+    upgradeFromUI(hoveredTowerUnit);
     return;
   }
   if (e.key.toLowerCase() === 'c' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -2373,9 +2403,29 @@ function showTowerHoverInfo(type, boosted = false, towerObj = null) {
 const towerPanelEl = document.getElementById('tower-panel');
 let panelTower = null;
 let panelKey = '';
+let panelInk = 'indigo'; // ink picked in the panel for the Lv 2 upgrade of an ink tower
+
+function inkUnlocked(key) {
+  return DEV_MODE || !INK_TYPES[key].unlock || owns(`ink-${key}`);
+}
+
+function needsInkChoice(t) {
+  return t.type === 'ink' && t.level === 1;
+}
+
+// Upgrade from the panel or the U key: an ink tower on Lv 1 upgrades with the ink picked in its open panel.
+function upgradeFromUI(t) {
+  if (needsInkChoice(t) && panelTower !== t) {
+    openTowerPanel(t);
+    showToast('Wähle zuerst eine Tinte für Lv 2.');
+    return;
+  }
+  upgradeTower(t, needsInkChoice(t) ? panelInk : null);
+}
 const _panelPos = new THREE.Vector3();
 
 function openTowerPanel(tower) {
+  if (panelTower !== tower) panelInk = tower.ink || 'indigo';
   panelTower = tower;
   panelKey = '';
   hideHoverInfo();
@@ -2392,7 +2442,7 @@ function closeTowerPanel() {
 function updateTowerPanel() {
   const t = panelTower;
   const locked = currentLevel.lockTowers && !DEV_MODE;
-  const key = [t.level, state.gold, t.kills || 0, !!t.wallBoost, !!t.dormant, t.currentSide, locked].join('|');
+  const key = [t.level, state.gold, t.kills || 0, !!t.wallBoost, !!t.dormant, t.currentSide, locked, t.ink, panelInk].join('|');
   if (key !== panelKey) {
     panelKey = key;
     renderTowerPanel(t, locked);
@@ -2422,6 +2472,7 @@ function renderTowerPanel(t, locked) {
     now.onVellum && 'Pergament',
     t.currentSide === 'bottom' && 'Unterseite',
     t.dormant && 'Ruht',
+    t.ink && t.level > 1 && `Tinte: ${INK_TYPES[t.ink].name}`,
   ].filter(Boolean);
   const row = (label, a, b) => `<span>${label}</span><b>${a}</b><b class="tp-next">${b ?? ''}</b>`;
   const fmtRate = (r) => `${r.toFixed(2).replace('.', ',')}/s`;
@@ -2446,7 +2497,8 @@ function renderTowerPanel(t, locked) {
       ${d.splash > 0 ? row('Splash', d.splash.toFixed(1).replace('.', ','), '') : ''}
       ${row('Kills', t.kills || 0, '')}
     </div>
-    <p class="tp-note">${d.wallNote}</p>
+    <p class="tp-note">${t.ink && t.level > 1 ? INK_TYPES[t.ink].desc : d.wallNote}</p>
+    ${!locked && needsInkChoice(t) ? renderInkChoice() : ''}
     <div class="tp-actions">
       ${locked
         ? '<span class="tp-locked">Fest verankert</span>'
@@ -2460,12 +2512,31 @@ function renderTowerPanel(t, locked) {
   `;
 }
 
+function renderInkChoice() {
+  const buttons = INK_KEYS.map((key) => {
+    const ink = INK_TYPES[key];
+    const swatch = `<i class="tp-swatch" style="background:#${ink.color.toString(16).padStart(6, '0')}"></i>`;
+    if (!inkUnlocked(key)) {
+      const lvl = LEVELS.find((l) => l.id === ink.unlock);
+      const hint = solvedLevels.has(ink.unlock) ? `${ink.name}: im Laden kaufen` : `${ink.name}: im Laden, ab ${lvl?.name ?? ink.unlock}`;
+      return `<button type="button" class="tp-ink locked" disabled title="${hint}">${swatch}🔒 ${solvedLevels.has(ink.unlock) ? 'Laden' : lvl?.short ?? ''}</button>`;
+    }
+    return `<button type="button" class="tp-ink ${key === panelInk ? 'sel' : ''}" data-act="ink" data-ink="${key}" title="${ink.name}">${swatch}${ink.short}</button>`;
+  }).join('');
+  return `<div class="tp-ink-head">Tinte für Lv 2</div><div class="tp-inks">${buttons}</div><p class="tp-note">${INK_TYPES[panelInk].desc}</p>`;
+}
+
 towerPanelEl.addEventListener('click', (e) => {
   const act = e.target.closest('[data-act]')?.dataset.act;
   const t = panelTower;
   if (!act || !t) return;
   if (act === 'close') closeTowerPanel();
-  else if (act === 'upgrade') upgradeTower(t);
+  else if (act === 'upgrade') upgradeFromUI(t);
+  else if (act === 'ink') {
+    panelInk = e.target.closest('[data-ink]').dataset.ink;
+    panelKey = '';
+    updateTowerPanel();
+  }
   else if (act === 'rotate') rotateTower(t);
   else if (act === 'unfold') unfoldTower(t);
   e.currentTarget.blur?.();
@@ -2612,7 +2683,7 @@ document.querySelectorAll('.tool-btn').forEach((btn) => {
 });
 
 function foldUsesLeftText(f) {
-  const left = Math.max(0, FOLD_RULES.maxUses - f.uses);
+  const left = Math.max(0, foldMaxUses() - f.uses);
   return left === 0 ? 'reißt beim nächsten Knick' : `${left} ${left === 1 ? 'Knick' : 'Knicke'}`;
 }
 
@@ -2703,7 +2774,7 @@ function spawnGoldSeals(count = 2) {
 function showRelicDraft() {
   const available = RELIC_POOL.filter((r) => !state.relics.has(r.id));
   if (available.length === 0) return;
-  const picks = available.sort(() => Math.random() - 0.5).slice(0, 3);
+  const picks = available.sort(() => Math.random() - 0.5).slice(0, workshop('fourth-relic') ? 4 : 3);
   relicGrid.innerHTML = '';
   picks.forEach((r) => {
     const card = document.createElement('button');
@@ -2823,6 +2894,31 @@ function renderFoldPrices() {
   });
 }
 
+// Seals for the level just finished, as [label, amount] rows. Replays pay 30 % so farming one puzzle does not pay off.
+function sealsForLevel(victory, firstSolve) {
+  if (currentLevel.advancedRules) {
+    const waves = Math.min(state.waveIndex, currentLevel.waves.length);
+    return waves > 0 ? [[`${waves} ${waves === 1 ? 'Welle' : 'Wellen'} überstanden`, waves * 3]] : [];
+  }
+  if (!victory) return [];
+  const rows = [['Gelöst', 10], [`${state.lives} Leben übrig`, state.lives * 2]];
+  if (firstSolve) return [...rows, ['Erstes Mal', 6]];
+  const total = rows.reduce((a, [, n]) => a + n, 0);
+  return [['Wiederholung (30 %)', Math.max(1, Math.round(total * 0.3))]];
+}
+
+function openShopAfterLevel(victory, firstSolve) {
+  const earned = sealsForLevel(victory, firstSolve);
+  addSeals(earned.reduce((a, [, n]) => a + n, 0));
+  const idx = currentLevelIndex;
+  const next = LEVELS[idx + 1];
+  const buttons = [{ label: `Nochmal ${currentLevel.short}`, onClick: () => loadLevel(idx) }];
+  if (victory && next) buttons.push({ label: `Weiter zu ${next.short} →`, primary: true, onClick: () => loadLevel(idx + 1) });
+  else buttons[0].primary = true;
+  shopFromMenu = false;
+  shop.open({ subtitle: `${currentLevel.short} ${victory ? 'gelöst' : 'vorbei'} · Laden`, earned, buttons });
+}
+
 function showEndScreen(victory) {
   if (victory && tut.active && tut.step === 3) {
     solvedLevels.add(currentLevel.id);
@@ -2832,12 +2928,16 @@ function showEndScreen(victory) {
     advanceTutorial(3);
     return; // Keep playing smoothly into Step 5 & 6 without locking input!
   }
+  if (state.gameOver) return; // two leaks in one frame, or a wave end right after a loss, must not pay seals twice
   state.gameOver = true;
+  const firstSolve = victory && !solvedLevels.has(currentLevel.id);
   if (victory) {
     solvedLevels.add(currentLevel.id);
     saveProgress();
     renderLevelBar();
   }
+  // Solved puzzles and every free-play run end in the shop; a lost puzzle keeps the plain end screen.
+  if (victory || currentLevel.advancedRules) return openShopAfterLevel(victory, firstSolve);
   const hasNext = victory && currentLevelIndex < LEVELS.length - 1;
   overlayTitle.textContent = victory ? `${currentLevel.name} gelöst!` : 'Durchbrochen!';
   overlayDesc.textContent = victory
@@ -2920,7 +3020,7 @@ function loadLevel(idx) {
   paperBotMat.bumpScale = 0.10;
   paperBotMat.needsUpdate = true;
 
-  state.gold = currentLevel.startGold;
+  state.gold = currentLevel.startGold + (workshop('thick-paper') ? 15 : 0);
   state.lives = currentLevel.lives;
   state.waveIndex = 0;
   state.waveActive = false;
@@ -3067,12 +3167,12 @@ function animate() {
           const mz = b.z - 2 * d * f.nz;
           if (Math.abs(mx) <= 5.8 && Math.abs(mz) <= 5.8) {
             b.stampedBy.add(f.id);
-            newBlotches.push({ mx, mz, side: b.side });
+            newBlotches.push({ mx, mz, side: b.side, ink: b.ink, tower: b.tower });
             mirroredInk++;
           }
         }
       }
-      newBlotches.forEach((nb) => spawnInkBlotch(nb.mx, nb.mz, nb.side, true));
+      newBlotches.forEach((nb) => spawnInkBlotch(nb.mx, nb.mz, nb.side, true, nb.ink, nb.tower));
       if (mirroredInk > 0) {
         showToast(`Rorschach-Abdruck! ${mirroredInk}× nasse Tinte an die Spiegelstelle gestempelt!`);
       }
@@ -3339,14 +3439,28 @@ function animate() {
       e.slowTimer -= dt;
     }
 
-    // Wet Ink Blotch Slow (40%) + Acid Ink DoT (15 DMG/s)!
+    // Wet ink puddles: each ink counts once per enemy, its strongest slow / vuln / gold bonus wins and damage adds up.
+    let inkMask = 0;
+    let inkSlow = 1;
+    let inkDps = 0;
+    let inkSource = null;
+    e.inkVuln = 1;
+    e.inkGold = 1;
     for (const b of inkBlotches) {
-      if (b.side === e.currentSide && Math.hypot(flatNow.x - b.x, flatNow.y - b.z) < 1.35) {
-        speedMult *= 0.6;
-        damageEnemy(e, 15 * dt);
-        break;
-      }
+      const ink = INK_TYPES[b.ink];
+      const bit = 1 << INK_KEYS.indexOf(b.ink);
+      if (inkMask & bit) continue;
+      if (!ink.bothSides && b.side !== e.currentSide) continue;
+      if (Math.hypot(flatNow.x - b.x, flatNow.y - b.z) >= 1.35) continue;
+      inkMask |= bit;
+      inkSlow = Math.min(inkSlow, ink.slow);
+      inkDps += ink.dps;
+      inkSource ??= b.tower;
+      e.inkVuln = Math.max(e.inkVuln, ink.vuln || 1);
+      e.inkGold = Math.max(e.inkGold, ink.goldMult || 1);
     }
+    speedMult *= inkSlow;
+    if (inkDps > 0) damageEnemy(e, inkDps * dt, inkSource);
 
     // ORIGAMI SCORPION TITAN: Crushes unbraced single 90° Walls unless braced in an L-Corner!
     if (e.isScorpion && !e.dead && !state.paused) {
@@ -3620,7 +3734,7 @@ function animate() {
       if (toTarget.length() < 0.38) {
         if (p.isInk && !p.target.isFlying) {
           const flatPt = sampleRoadFlat(p.target.dist);
-          spawnInkBlotch(flatPt.x, flatPt.y, p.target.currentSide, false);
+          spawnInkBlotch(flatPt.x, flatPt.y, p.target.currentSide, false, p.tower?.ink || 'indigo', p.tower);
         }
         if (p.splash > 0) {
           spawnShockRing(p.target.worldPos, p.color, p.splash);
@@ -3727,6 +3841,19 @@ const collection = createCollection({
   },
 });
 
+let shopFromMenu = false;
+const shop = createShop({
+  isSolved: (id) => solvedLevels.has(id),
+  levelLabel: (id) => LEVELS.find((l) => l.id === id)?.short ?? id,
+  onBuy: (item) => {
+    showToast(`${item.name} gekauft!`);
+    panelKey = '';
+  },
+  onClose: () => {
+    if (menu.isOpen()) menu.open(); // re-applies the menu's inert state that shop.close() cleared
+  },
+});
+
 let menuWasPaused = false;
 const menu = createMenu({
   levels: LEVELS,
@@ -3740,12 +3867,17 @@ const menu = createMenu({
   onLevel: selectLevel,
   onTutorial: startTutorial,
   onCollection: () => collection.open(),
+  onShop: () => {
+    shopFromMenu = true;
+    shop.open({ subtitle: 'Hauptmenü', buttons: [{ label: 'Zurück', primary: true, onClick: () => {} }] });
+  },
   isMuted,
   onToggleMute: handleToggleMute,
   onSpeedChange: (mult) => { if (state.speedMult !== mult) toggleSpeed(); },
   onResetProgress: () => {
     solvedLevels.clear();
     saveProgress();
+    resetShop();
     writeStored('crease_tut_done', ''); // readStored('') is falsy, so the tutorial counts as not done
     renderLevelBar();
   },

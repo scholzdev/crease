@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createInkBrushVariant } from './inkBrushVariants.js';
 
 const SHARED_SHADOW_GEO = new THREE.CircleGeometry(1, 20);
 SHARED_SHADOW_GEO.rotateX(-Math.PI / 2);
@@ -51,8 +52,8 @@ function loadLandmarkGlbTemplate(name) {
   return loadGlbByUrl(`landmark:${name}`, `${LANDMARK_MODEL_BASE}${name}.glb`);
 }
 
-// Preload all 8 handcrafted tower GLBs + 5 enemy GLBs + 2 landmark GLBs on startup
-['watchtower', 'crane', 'mortar', 'prism', 'ink', 'ridge', 'snapper', 'stapler'].forEach(
+// Preload the 7 handcrafted tower GLBs (the ink brush loads its parts itself) + 5 enemy GLBs + 2 landmark GLBs on startup
+['watchtower', 'crane', 'mortar', 'prism', 'ridge', 'snapper', 'stapler'].forEach(
   (n) => loadTowerGlbTemplate(n)
 );
 ['beetle_standard', 'beetle_underside', 'beetle_chewer', 'glider', 'scorpion_boss'].forEach(
@@ -139,7 +140,8 @@ function enhanceOrigamiGlbMaterial(src, nodeName = '') {
  * Attaches a normalized tower GLB from public/models/towers/<name>.glb onto a
  * finished procedural tower group, hiding the procedural fallback once ready.
  */
-function upgradeTowerWithGlb(group, modelName, opts = {}) {
+// model: a GLB name under public/models/towers/, or a promise of a ready object used as is (own materials, no clone).
+function upgradeTowerWithGlb(group, model, opts = {}) {
   const {
     targetFootprint = 1.38,
     targetHeight = null,
@@ -147,15 +149,16 @@ function upgradeTowerWithGlb(group, modelName, opts = {}) {
     rotating = true,
     yOffset = -0.005,
   } = opts;
+  const asIs = typeof model !== 'string';
 
   const fallbackChildren = group.children.filter((c) => !c.userData?.isContactShadow);
   const glbMount = new THREE.Group();
   group.add(glbMount);
 
-  loadTowerGlbTemplate(modelName).then((template) => {
+  (asIs ? model : loadTowerGlbTemplate(model)).then((template) => {
     if (!template) return;
-    const clone = template.clone(true);
-    clone.traverse((child) => {
+    const clone = asIs ? template : template.clone(true);
+    if (!asIs) clone.traverse((child) => {
       if (/plinth/i.test(child.name || '')) {
         child.visible = false;
       }
@@ -720,9 +723,22 @@ export function createInkTowerMesh(mats) {
   group.add(head);
   group.userData.head = head;
   group.userData.muzzleY = 1.45;
-  return upgradeTowerWithGlb(finishOrigamiTower(group, mats, 0.84), 'ink', {
+  // Modular brush (base + tip + inkwell); the tip and ink follow the ink chosen at the Lv 2 upgrade.
+  let brush = null;
+  let wantedInk = 'indigo';
+  group.userData.setInk = (key) => {
+    wantedInk = key;
+    brush?.setColors(key).catch(() => {});
+  };
+  const brushModel = createInkBrushVariant(wantedInk)
+    .then((b) => {
+      brush = b;
+      if (wantedInk !== 'indigo') b.setColors(wantedInk).catch(() => {});
+      return b.group;
+    })
+    .catch(() => null);
+  return upgradeTowerWithGlb(finishOrigamiTower(group, mats, 0.84), brushModel, {
     targetFootprint: 1.24,
-    groundFilter: /dish|panel/i,
     rotating: true,
   });
 }

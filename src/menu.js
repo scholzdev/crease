@@ -1,8 +1,8 @@
 import { readStored, writeStored } from './storage.js';
 
-// Hauptmenü: Spielen, Level wählen, Tutorial, Sammlung, Einstellungen.
+// Hauptmenü: Spielen, Level wählen, Tutorial, Laden, Sammlung, Einstellungen.
 export function createMenu({
-  levels, isSolved, hasProgress, onPlay, onLevel, onTutorial, onCollection,
+  levels, isSolved, hasProgress, onPlay, onLevel, onTutorial, onCollection, onShop,
   isMuted, onToggleMute, onSpeedChange, onResetProgress, onOpen, onClose,
 }) {
   const overlay = document.getElementById('main-menu');
@@ -69,6 +69,7 @@ export function createMenu({
     if (act === 'play') { close(); onPlay(); }
     else if (act === 'tutorial') { close(); onTutorial(); }
     else if (act === 'collection') onCollection();
+    else if (act === 'shop') onShop();
     else if (act === 'close') close();
     else if (act) showPage(act);
   });

@@ -197,6 +197,7 @@
           <button type="button" class="btn-primary" data-act="play">Spielen</button>
           <button type="button" class="btn-ghost-text" data-act="levels">Level wählen</button>
           <button type="button" class="btn-ghost-text" data-act="tutorial">Tutorial</button>
+          <button type="button" class="btn-ghost-text" data-act="shop">Laden</button>
           <button type="button" class="btn-ghost-text" data-act="collection">Sammlung</button>
           <button type="button" class="btn-ghost-text" data-act="settings">Einstellungen</button>
           <button type="button" class="btn-ghost-text" data-act="close">Zurück zum Spiel</button>
@@ -211,6 +212,25 @@
           <button type="button" id="menu-reset" class="btn-ghost-text"></button>
           <button type="button" class="btn-ghost-text" data-act="main">Zurück</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Origami-Laden: nach jedem gelösten Puzzle und aus dem Hauptmenü; liegt über dem Menü -->
+    <div id="shop-overlay" class="overlay hidden">
+      <div class="overlay-card shop-card" role="dialog" aria-modal="true" aria-labelledby="shop-title" tabindex="-1">
+        <header class="shop-head">
+          <div>
+            <small id="shop-sub"></small>
+            <h2 id="shop-title">Origami-Laden</h2>
+          </div>
+          <div class="shop-balance">
+            <strong id="shop-seals"></strong>
+            <small id="shop-earned"></small>
+          </div>
+        </header>
+        <div id="shop-breakdown" class="shop-breakdown"></div>
+        <div id="shop-shelves"></div>
+        <div id="shop-actions" class="overlay-actions"></div>
       </div>
     </div>
 

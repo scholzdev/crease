@@ -440,6 +440,15 @@ const tests = [
     });
   }, true],
 
+  // P6 is the only puzzle that allows flips; with the shop's "Geübte Hand" (2.4 s) flip spam alone must still lose.
+  ...[3.2, 2.4].map((cd) => [`P6 Flip Spam ${cd} s without Kirigami (must LOSE)`, byId('puzzle-6'), (c) => {
+    const flip = c.makeFold('flip', 0, 0, 1, 0, 0, -6, 0, 6);
+    c.folds.push(flip);
+    c.setOnTick(() => {
+      if (flip.cooldown <= 0) { flip.active = !flip.active; flip.cooldown = cd; flip.stampFired = false; }
+    });
+  }, false]),
+
   ['P7 No Fold (must LOSE)', byId('puzzle-7'), null, false],
   ['P7 Single Unbraced Wall (must LOSE)', byId('puzzle-7'), (c) => c.folds.push(c.makeFold('wall', 4, 0, 1, 0, 4, -6, 4, 6)), false],
   ['P7 Braced L-Corner 2 Walls (must WIN)', byId('puzzle-7'), (c) => {
@@ -463,6 +472,22 @@ const tests = [
         if (f.cooldown <= 0) {
           f.active = !f.active;
           f.cooldown = 3.2;
+          f.stampFired = false;
+        }
+      }
+    });
+  }, false],
+  // The shop's fold upgrades apply everywhere; the fastest flip cadence they allow must still not carry a run alone.
+  ['Free Play 3x 180° Flip Spam with shop Geuebte Hand 2.4 s (must LOSE)', byId('sandbox'), (c) => {
+    const f1 = c.makeFold('flip', 2, 0, 1, 0, 2, -6, 2, 6);
+    const f2 = c.makeFold('flip', -2, 0, -1, 0, -2, -6, -2, 6);
+    const f3 = c.makeFold('flip', 0, 2, 0, 1, -6, 2, 6, 2);
+    c.folds.push(f1, f2, f3);
+    c.setOnTick((t) => {
+      for (const f of [f1, f2, f3]) {
+        if (f.cooldown <= 0) {
+          f.active = !f.active;
+          f.cooldown = 2.4;
           f.stampFired = false;
         }
       }

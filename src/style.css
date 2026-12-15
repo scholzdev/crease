@@ -1360,3 +1360,174 @@ body.towers-locked .tool-btn[data-mode="tower"] {
     grid-template-columns: 1fr;
   }
 }
+
+.tp-ink-head {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.tp-inks {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.tower-panel .tp-ink {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 2px;
+  font-size: 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tower-panel .tp-ink.sel {
+  border: 2px solid var(--ink);
+  padding: 4px 1px;
+}
+
+.tower-panel .tp-ink.locked {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.7;
+}
+
+.tp-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(36, 41, 56, 0.2);
+}
+
+/* Origami-Laden */
+.shop-card {
+  width: min(720px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  text-align: left;
+  padding: 22px 26px;
+}
+
+.shop-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.shop-head small,
+.shop-balance small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.shop-balance {
+  text-align: right;
+}
+
+.shop-balance strong {
+  font-size: 22px;
+}
+
+.shop-balance small {
+  color: #4f7a3a;
+}
+
+.shop-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.shop-breakdown span {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(36, 41, 56, 0.07);
+  color: var(--muted);
+}
+
+.shop-card .shop-shelf {
+  margin: 16px 0 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.shop-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.55);
+  font-size: 13px;
+}
+
+.shop-item small {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+  flex: 1;
+}
+
+.shop-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.shop-foot button {
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+}
+
+.shop-foot button.short {
+  background: transparent;
+  color: var(--terracotta);
+  border-color: var(--terracotta);
+}
+
+.shop-owned {
+  font-size: 12px;
+  color: #4f7a3a;
+}
+
+.shop-locked {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.shop-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: -1px;
+  border: 1px solid rgba(36, 41, 56, 0.2);
+}
+
+.shop-card .overlay-actions {
+  margin-top: 18px;
+  justify-content: space-between;
+}
