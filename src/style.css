@@ -1008,11 +1008,21 @@ body.towers-locked .tool-btn[data-mode="tower"] {
   align-items: center;
   padding: 0 28px clamp(26px, 5.5vh, 64px);
   background: #f2ece0 url('/ui/title_screen_bg.jpg') center / cover no-repeat;
-  border: 1px solid rgba(255, 252, 245, 0.7);
-  border-radius: 6px;
-  box-shadow:
-    0 30px 75px rgba(36, 41, 56, 0.28),
-    0 6px 18px rgba(36, 41, 56, 0.14);
+  border: none;
+  border-radius: 0;
+  /* GPU-beschleunigter handgeschöpfter Büttenrand (0 Lag, 0 Flackern) */
+  clip-path: polygon(
+    0.4% 0.8%, 3% 0.3%, 6% 0.7%, 9.5% 0.2%, 13% 0.6%, 17% 0.1%, 21% 0.5%, 25% 0.2%,
+    29% 0.7%, 33.5% 0.3%, 38% 0.6%, 42.5% 0.1%, 47% 0.5%, 52% 0.2%, 56.5% 0.6%, 61% 0.2%,
+    65.5% 0.7%, 70% 0.3%, 74.5% 0.6%, 79% 0.1%, 83.5% 0.5%, 88% 0.2%, 92.5% 0.6%, 96.5% 0.3%, 99.6% 0.7%,
+    99.8% 6%, 99.4% 13%, 99.9% 20%, 99.5% 27%, 99.8% 35%, 99.4% 43%, 99.9% 51%,
+    99.5% 59%, 99.8% 67%, 99.4% 75%, 99.9% 83%, 99.5% 91%, 99.7% 99.3%,
+    96% 99.7%, 91.5% 99.3%, 87% 99.8%, 82.5% 99.4%, 78% 99.9%, 73.5% 99.5%, 69% 99.8%,
+    64.5% 99.3%, 60% 99.7%, 55.5% 99.4%, 51% 99.9%, 46% 99.5%, 41.5% 99.8%, 37% 99.3%,
+    32.5% 99.7%, 28% 99.4%, 23.5% 99.9%, 19% 99.5%, 14.5% 99.8%, 10% 99.3%, 5.5% 99.7%, 0.4% 99.4%,
+    0.2% 92%, 0.6% 84%, 0.1% 76%, 0.5% 68%, 0.2% 60%, 0.6% 52%, 0.1% 44%,
+    0.5% 36%, 0.2% 28%, 0.6% 20%, 0.1% 12%, 0.5% 5%
+  );
   outline: none;
 }
 
@@ -1041,26 +1051,13 @@ body.towers-locked .tool-btn[data-mode="tower"] {
   gap: 10px 6px;
 }
 
-#main-menu .menu-card.is-settings::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  background: #f7f3e9 url('/ui/cards/popup_panel_bg.jpg') center / cover no-repeat;
-  clip-path: polygon(
-    0.4% 0.6%, 8% 0.2%, 17% 0.5%, 27% 0.1%, 38% 0.4%, 51% 0.2%, 64% 0.5%, 76% 0.1%, 88% 0.4%, 99.6% 0.3%,
-    99.8% 12%, 99.5% 26%, 99.9% 41%, 99.6% 57%, 99.9% 73%, 99.5% 88%, 99.7% 99.4%,
-    91% 99.8%, 79% 99.4%, 66% 99.9%, 53% 99.5%, 40% 99.8%, 26% 99.4%, 14% 99.9%, 0.5% 99.5%,
-    0.2% 86%, 0.5% 71%, 0.1% 55%, 0.4% 39%, 0.2% 24%, 0.5% 11%
-  );
-  pointer-events: none;
-}
-
 #main-menu .menu-card.is-settings {
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  filter: drop-shadow(0 24px 48px rgba(36, 41, 56, 0.22));
+  background: #f7f3e9 url('/ui/cards/popup_panel_bg.jpg') center / cover no-repeat;
+  border: 1px solid rgba(255, 252, 245, 0.75);
+  border-radius: 6px;
+  box-shadow:
+    0 28px 65px rgba(36, 41, 56, 0.24),
+    0 6px 16px rgba(36, 41, 56, 0.12);
   justify-content: center;
   padding: clamp(36px, 6vh, 62px) clamp(42px, 7vw, 84px);
 }
@@ -1113,30 +1110,72 @@ body.towers-locked .tool-btn[data-mode="tower"] {
   color: #7c7468;
 }
 
-.settings-columns {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: clamp(28px, 5vw, 64px);
+.settings-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
   width: 100%;
-  max-width: 860px;
+  max-width: 760px;
+}
+
+.stab {
+  position: relative;
+  flex: 1;
+  padding: 11px 16px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 500;
+  color: #5b6374;
+  background: rgba(232, 224, 208, 0.72);
+  border: 1px solid rgba(43, 62, 88, 0.12);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.stab:hover {
+  color: #233349;
+  background: rgba(246, 241, 230, 0.9);
+}
+
+.stab.is-active {
+  color: #233349;
+  font-weight: 600;
+  background: #faf6ee;
+  border-color: rgba(43, 62, 88, 0.16);
+}
+
+.stab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  bottom: 4px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #c8a24b, transparent);
+}
+
+.settings-panel {
+  width: 100%;
+  max-width: 760px;
+  min-height: 260px;
+  padding: 18px 34px 24px;
+  background: #faf6ee;
+  border: 1px solid rgba(43, 62, 88, 0.14);
+  border-radius: 0 0 8px 8px;
+  box-shadow: 0 8px 24px rgba(36, 41, 56, 0.06);
   text-align: left;
 }
 
-.settings-col h4 {
-  margin: 0 0 18px;
-  padding-bottom: 10px;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 15px;
-  letter-spacing: 0.1em;
-  color: #233349;
-  border-bottom: 1px solid rgba(43, 62, 88, 0.18);
+.stab-pane[hidden] {
+  display: none;
 }
 
 .settings-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 0;
+  padding: 16px 0;
   font-size: 16px;
   color: #233349;
   border-bottom: 1px solid rgba(43, 62, 88, 0.1);
@@ -1146,79 +1185,145 @@ body.towers-locked .tool-btn[data-mode="tower"] {
   border-bottom: none;
 }
 
-/* Origami-Falt-Toggle (Indigo-Band + facettierter Gold-Diamant) */
+.settings-toggle-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-slider-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 150px;
+  height: 6px;
+  background: linear-gradient(90deg, #2b3e58, #c8a24b);
+  border-radius: 3px;
+  outline: none;
+}
+
+.settings-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  background: conic-gradient(from 0deg, #f3dc93 0 90deg, #c89d42 90deg 180deg, #9f7526 180deg 270deg, #e2c16b 270deg 360deg);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  border: none;
+}
+
+.settings-slider-val {
+  min-width: 40px;
+  text-align: right;
+  font-size: 14px;
+  font-weight: 600;
+  color: #233349;
+}
+
+.settings-toggle-state {
+  min-width: 28px;
+  text-align: right;
+  font-size: 15px;
+  font-weight: 500;
+  color: #233349;
+}
+
+/* Facettierter Origami-Toggle (4-Facetten Indigo-Papierband + Gold-Diamant) */
 .settings-toggle {
   position: relative;
   display: inline-flex;
   align-items: center;
-  justify-content: flex-start;
-  width: 78px;
+  width: 72px;
   height: 32px;
-  padding: 0 14px;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  color: #5b6374;
-  background: linear-gradient(180deg, #e7dfd1 0%, #dcd3c2 100%);
+  padding: 0;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.35) 0 50%, rgba(0, 0, 0, 0.06) 50% 100%),
+    linear-gradient(45deg, #e6ddce 0 50%, #d8cebc 50% 100%);
   border: none;
-  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
-  filter: drop-shadow(0 2px 4px rgba(36, 41, 56, 0.16));
-  transition: background 0.18s ease, color 0.18s ease;
+  clip-path: polygon(13px 0, calc(100% - 13px) 0, 100% 50%, calc(100% - 13px) 100%, 13px 100%, 0 50%);
+  transition: background 0.2s ease;
+}
+
+.settings-toggle.is-on {
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0 50%, rgba(0, 0, 0, 0.16) 50% 100%),
+    linear-gradient(45deg, #354b6b 0 50%, #223248 50% 100%);
 }
 
 .settings-toggle::after {
   content: '';
   position: absolute;
-  top: 4px;
-  left: 5px;
-  width: 24px;
-  height: 24px;
-  background: conic-gradient(from 45deg, #f0d78c 0 90deg, #c89d42 90deg 180deg, #a77d2c 180deg 270deg, #dfbe68 270deg 360deg);
+  top: 2px;
+  left: 3px;
+  width: 28px;
+  height: 28px;
+  background: conic-gradient(from 0deg, #f3dc93 0 90deg, #c89d42 90deg 180deg, #9f7526 180deg 270deg, #e2c16b 270deg 360deg);
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.settings-toggle.is-on {
-  justify-content: flex-start;
-  padding-left: 16px;
-  color: #faf6ee;
-  background: linear-gradient(180deg, #324766 0%, #233349 100%);
-}
-
-.settings-toggle:not(.is-on) {
-  justify-content: flex-end;
-  padding-right: 14px;
+  will-change: transform;
+  transform: translateX(0) rotate(0deg);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .settings-toggle.is-on::after {
-  transform: translateX(44px);
+  transform: translateX(38px) rotate(180deg);
 }
 
-/* Origami-Segment-Schalter (abgeschrägte Papier-Ecken) */
+/* Facettierter Origami-Segment-Schalter (0.5× | 1× | 2×, Sprache, Qualität) */
 .settings-segment {
   display: inline-flex;
   padding: 0;
   background: #ede6d6;
   border: none;
-  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
-  filter: drop-shadow(0 2px 4px rgba(36, 41, 56, 0.14));
+  clip-path: polygon(13px 0, calc(100% - 13px) 0, 100% 50%, calc(100% - 13px) 100%, 13px 100%, 0 50%);
 }
 
 .settings-segment span {
-  padding: 7px 18px;
+  position: relative;
+  padding: 7px 20px;
   font-size: 14px;
   font-weight: 600;
   color: #2b3e58;
-  transition: background 0.15s ease, color 0.15s ease;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.42) 0 50%, rgba(0, 0, 0, 0.05) 50% 100%),
+    linear-gradient(45deg, #f2ebdd 0 50%, #e4dbc9 50% 100%);
+  border-right: 1px solid rgba(43, 62, 88, 0.16);
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.settings-segment span:last-child {
+  border-right: none;
+}
+
+@keyframes origamiFoldSelect {
+  0% {
+    transform: perspective(260px) rotateX(-68deg) scale(0.95);
+    filter: brightness(1.22);
+  }
+  65% {
+    transform: perspective(260px) rotateX(10deg) scale(1.01);
+  }
+  100% {
+    transform: perspective(260px) rotateX(0deg) scale(1);
+    filter: brightness(1);
+  }
 }
 
 .settings-segment .seg-active {
   color: #faf6ee;
-  background: linear-gradient(180deg, #324766 0%, #233349 100%);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.15) 0 50%, rgba(0, 0, 0, 0.18) 50% 100%),
+    linear-gradient(45deg, #374e70 0 50%, #223248 50% 100%);
+  transform-origin: center top;
+  animation: origamiFoldSelect 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .settings-danger {
-  padding: 7px 16px;
+  padding: 7px 18px;
   font: inherit;
   font-size: 14px;
   font-weight: 500;
@@ -1234,31 +1339,42 @@ body.towers-locked .tool-btn[data-mode="tower"] {
 
 .settings-keys {
   list-style: none;
-  margin: 0;
+  margin: 8px 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .settings-keys li {
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 15px;
+  font-size: 16px;
   color: #233349;
 }
 
+.key-dash {
+  color: #8c8274;
+}
+
+.key-ico {
+  width: 20px;
+  height: 20px;
+  color: #2b3e58;
+  flex-shrink: 0;
+}
+
 .settings-keys kbd {
-  padding: 5px 12px;
+  padding: 6px 14px;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: #233349;
-  background: #faf6ee;
+  background: linear-gradient(180deg, #fcf9f2 0%, #efe8d8 100%);
   border: 1px solid rgba(43, 62, 88, 0.24);
   border-radius: 6px;
-  box-shadow: 0 2px 4px rgba(36, 41, 56, 0.08);
+  box-shadow: 0 2px 0 rgba(43, 62, 88, 0.14);
 }
 
 .menu-page[data-page="levels"] {
@@ -1846,12 +1962,17 @@ body.towers-locked .tool-btn[data-mode="tower"] {
 
 .reward-gem {
   display: block;
-  width: 18px;
-  height: 18px;
+  width: 26px;
+  height: 26px;
   margin: 0 auto 6px;
-  background: linear-gradient(135deg, #e8c77a, #b8873a);
-  transform: rotate(45deg);
-  border-radius: 2px;
+  background: conic-gradient(
+    from 0deg,
+    #f2da91 0 90deg,
+    #c6993d 90deg 180deg,
+    #9f7424 180deg 270deg,
+    #e2c069 270deg 360deg
+  );
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
 
 .reward-card h2 {
@@ -1990,6 +2111,13 @@ body.towers-locked .tool-btn[data-mode="tower"] {
 .rcard-reroll:hover {
   background: #fff;
   transform: translateY(-1px);
+}
+
+/* Aufgeräumte Top-Bar: Sammlung, Mute & Flip-View sind im Menü / per Shortcut (C, M, F) */
+#btn-flipview,
+#btn-collection,
+#btn-mute {
+  display: none !important;
 }
 
 /* Origami Custom Cursors (64x64) */

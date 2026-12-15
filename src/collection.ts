@@ -8,6 +8,7 @@ import { createBeetleMesh } from './origamiModels.ts';
 import type { EnemyLeg, PaperMats } from './origamiModels.ts';
 import type { TowerDef } from './gameDefs.ts';
 import { byId, need } from './dom.ts';
+import { t, LANG } from './i18n.ts';
 
 export type FoldToolDef = { name: string; role: string; cost: number };
 export type CollectionOptions = {
@@ -56,7 +57,7 @@ const VIEW_W = 12.6;
 const VIEW_H = 9.2;
 
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-const fmt = (n: number | string) => String(n).replace('.', ',');
+const fmt = (n: number | string) => (LANG === 'en' ? String(n) : String(n).replace('.', ','));
 
 function loopProgress(time: number) {
   const c = time % CYCLE;
@@ -71,32 +72,32 @@ function loopProgress(time: number) {
 function towerStats(d: TowerDef): Stat[] {
   const damage = d.damage || d.snap?.damage || 0;
   const rows: [string, number, string][] = [
-    ['Kosten', d.cost, `${d.cost} Papier`],
-    ['Reichweite', d.range, fmt(d.range)],
-    ['Tempo', d.fireRate, `${fmt(d.fireRate.toFixed(1))}/s`],
-    ['Schaden', damage, fmt(damage)],
-    ['Fläche', d.splash, fmt(d.splash)],
+    [t('Kosten'), d.cost, t('{n} Papier', { n: d.cost })],
+    [t('Reichweite'), d.range, fmt(d.range)],
+    [t('Tempo'), d.fireRate, `${fmt(d.fireRate.toFixed(1))}/s`],
+    [t('Schaden'), damage, fmt(damage)],
+    [t('Fläche'), d.splash, fmt(d.splash)],
   ];
   const stats = rows.filter(([, n]) => n > 0).map(([label, , value]) => ({ label, value }));
-  if (d.onFold) stats.push({ label: 'Standort', value: d.onFold.includes('wall') ? '90°-Wand' : 'Flip- oder Pleat-Falz' });
-  if (d.flatOnly) stats.push({ label: 'Standort', value: 'Flaches Papier' });
+  if (d.onFold) stats.push({ label: t('Standort'), value: d.onFold.includes('wall') ? t('90°-Wand') : t('Flip- oder Pleat-Falz') });
+  if (d.flatOnly) stats.push({ label: t('Standort'), value: t('Flaches Papier') });
   return stats;
 }
 
 // A tower or fold without a text must not stop the game from loading.
-const NO_INFO: EntryInfo = { blurb: 'Für diesen Eintrag gibt es noch keine Beschreibung.', pros: [], cons: [], tip: '' };
+const NO_INFO: EntryInfo = { blurb: t('Für diesen Eintrag gibt es noch keine Beschreibung.'), pros: [], cons: [], tip: '' };
 
 function buildEntries(towerDefs: Record<string, TowerDef>, foldDefs: Record<string, FoldToolDef>, kirigamiDef: FoldToolDef): Entry[] {
   const ids = Object.keys(towerDefs);
   const towers = ids.map((id): Entry => {
     const d = towerDefs[id];
-    return { kind: 'tower', id, name: d.name, role: d.role, cost: d.cost, stats: towerStats(d), info: TOWER_INFO[id] ?? NO_INFO, stage: 'turntable' };
+    return { kind: 'tower', id, name: t(d.name), role: t(d.role), cost: d.cost, stats: towerStats(d), info: TOWER_INFO[id] ?? NO_INFO, stage: 'turntable' };
   });
   const folds = [...Object.entries(foldDefs), ['kirigami', kirigamiDef] as [string, FoldToolDef]].map(([id, d]): Entry => {
     const info = FOLD_INFO[id] ?? NO_INFO;
-    const stats: Stat[] = [{ label: 'Kosten', value: `${d.cost} Papier` }, { label: 'Rolle', value: d.role }];
-    if (info?.bonus) stats.push({ label: 'Bonus', value: info.bonus });
-    return { kind: 'fold', id, name: d.name, role: d.role, cost: d.cost, stats, info, stage: id };
+    const stats: Stat[] = [{ label: t('Kosten'), value: t('{n} Papier', { n: d.cost }) }, { label: t('Rolle'), value: t(d.role) }];
+    if (info?.bonus) stats.push({ label: t('Bonus'), value: t(info.bonus) });
+    return { kind: 'fold', id, name: t(d.name), role: t(d.role), cost: d.cost, stats, info, stage: id };
   });
   const all = [...towers, ...folds];
   for (const e of all) if (e.info === NO_INFO) console.warn(`Sammlung: kein Text für "${e.id}" in collectionData.js`);
@@ -104,10 +105,10 @@ function buildEntries(towerDefs: Record<string, TowerDef>, foldDefs: Record<stri
 }
 
 function detailHtml(e: Entry) {
-  const li = (items: string[]) => items.map((t) => `<li>${t}</li>`).join('');
+  const li = (items: string[]) => items.map((x) => `<li>${t(x)}</li>`).join('');
   const chips = e.stats.map((s) => `<span class="collection-chip"><small>${s.label}</small><b>${s.value}</b></span>`).join('');
   const rules = e.kind === 'fold'
-    ? `<div class="collection-rules"><h4>Regeln im Freien Spiel</h4><ul>${li(FREE_PLAY_RULES)}</ul></div>`
+    ? `<div class="collection-rules"><h4>${t('Regeln im Freien Spiel')}</h4><ul>${li(FREE_PLAY_RULES)}</ul></div>`
     : '';
   return `
     <h3>${e.name}</h3>
@@ -115,12 +116,12 @@ function detailHtml(e: Entry) {
       <span class="relic-tag">${e.role}</span>
     </div>
     <div class="collection-chips">${chips}</div>
-    <p class="collection-blurb">${e.info.blurb}</p>
+    <p class="collection-blurb">${t(e.info.blurb)}</p>
     ${e.info.pros.length || e.info.cons.length ? `<div class="collection-proscons">
-      <div class="collection-pros"><h4>Stärken</h4><ul>${li(e.info.pros)}</ul></div>
-      <div class="collection-cons"><h4>Schwächen</h4><ul>${li(e.info.cons)}</ul></div>
+      <div class="collection-pros"><h4>${t('Stärken')}</h4><ul>${li(e.info.pros)}</ul></div>
+      <div class="collection-cons"><h4>${t('Schwächen')}</h4><ul>${li(e.info.cons)}</ul></div>
     </div>` : ''}
-    ${e.info.tip ? `<div class="collection-tip"><h4>Tipp</h4><p>${e.info.tip}</p></div>` : ''}
+    ${e.info.tip ? `<div class="collection-tip"><h4>${t('Tipp')}</h4><p>${t(e.info.tip)}</p></div>` : ''}
     ${rules}`;
 }
 
@@ -509,7 +510,7 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
   function setUserPaused(v: boolean) {
     userPaused = v;
     pauseBtn.textContent = v ? '▶' : '⏸';
-    pauseBtn.setAttribute('aria-label', v ? 'Animation fortsetzen' : 'Animation anhalten');
+    pauseBtn.setAttribute('aria-label', v ? t('Animation fortsetzen') : t('Animation anhalten'));
   }
 
   function buildStage(entry: Entry) {
@@ -544,7 +545,7 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
       <button type="button" class="collection-item" data-id="${e.id}">
         <span class="swatch swatch-${SWATCH[e.id]}"></span>
         <span class="collection-item-text"><strong>${e.name}</strong><small>${e.role}</small></span>
-        <span class="collection-item-cost">${e.cost} Papier</span>
+        <span class="collection-item-cost">${t('{n} Papier', { n: e.cost })}</span>
       </button>`;
     listEl.innerHTML = byTab[view.tab].map(item).join('');
   }
@@ -620,8 +621,8 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
     window.addEventListener('keydown', onKeyDown);
     ensureRenderer();
     hintEl.textContent = window.matchMedia('(pointer: fine)').matches
-      ? 'Ziehen zum Drehen · Scrollen oder Pinch zum Zoomen · Doppelklick setzt zurück'
-      : 'Wischen zum Drehen · Pinch zum Zoomen · Doppeltipp setzt zurück';
+      ? t('Ziehen zum Drehen · Scrollen oder Pinch zum Zoomen · Doppelklick setzt zurück')
+      : t('Wischen zum Drehen · Pinch zum Zoomen · Doppeltipp setzt zurück');
     renderTabs();
     renderList();
     showEntry();

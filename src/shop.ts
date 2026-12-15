@@ -1,6 +1,6 @@
 import { readStored, writeStored, readStoredList } from './storage.ts';
-import { INK_TYPES } from './gameDefs.ts';
 import { byId, need } from './dom.ts';
+import { t } from './i18n.ts';
 
 export type ShopItem = {
   id: string;
@@ -24,23 +24,8 @@ export type ShopOptions = {
 
 
 // Origami-Laden: Siegel (persistent currency) buy permanent unlocks. Every item is bought once and kept.
-// shelf 'ink': inks for the brush (needs the puzzle in `requires` solved first)
 // shelf 'workshop': free-play-only bonuses; shelf 'folds': folding upgrades that apply everywhere.
-const inkItem = (key: keyof typeof INK_TYPES, price: number): ShopItem => ({
-  id: `ink-${key}`,
-  shelf: 'ink',
-  name: INK_TYPES[key].name,
-  desc: INK_TYPES[key].desc,
-  color: INK_TYPES[key].color,
-  requires: INK_TYPES[key].unlock,
-  price,
-});
-
 export const SHOP_ITEMS: ShopItem[] = [
-  inkItem('red', 25),
-  inkItem('turquoise', 40),
-  inkItem('gold', 50),
-  inkItem('ember', 60),
   { id: 'thick-paper', shelf: 'workshop', name: 'Dickeres Papier', desc: '+15 Start-Papier.', price: 30 },
   { id: 'clean-unfold', shelf: 'workshop', name: 'Sauberes Auffalten', desc: 'Auffalten erstattet 90 % statt 75 %.', price: 45 },
   { id: 'fourth-relic', shelf: 'workshop', name: 'Vierte Relikt-Karte', desc: 'Relikt-Wahl aus 4 statt 3 Karten.', price: 60 },
@@ -56,7 +41,6 @@ export const SHOP_ITEMS: ShopItem[] = [
 const TEXTURE_BASE = `${(import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/')}textures/`;
 
 const SHELVES: [string, string][] = [
-  ['ink', 'Tinten für den Pinsel'],
   ['folds', 'Falten · gilt überall'],
   ['workshop', 'Werkstatt · gilt nur im freien Spiel'],
   ['paper', 'Papiersorten fürs Brett · nur Optik'],
@@ -116,18 +100,18 @@ export function createShop({ isSolved, levelLabel, onBuy, onEquip, onClose }: Sh
     let foot;
     if (item.shelf === 'paper' && owns(item.id)) {
       foot = activePaper().id === item.id
-        ? '<span class="shop-owned">✓ Aktiv</span>'
-        : `<span class="shop-owned">Gekauft</span><button type="button" data-equip="${item.id}">Anlegen</button>`;
-    } else if (owns(item.id)) foot = '<span class="shop-owned">✓ Gekauft</span>';
-    else if (item.requires && !isSolved(item.requires)) foot = `<span class="shop-locked">🔒 ab ${levelLabel(item.requires)}</span>`;
-    else foot = `<b>${item.price}</b><button type="button" data-buy="${item.id}" class="${seals < item.price ? 'short' : ''}">Kaufen</button>`;
-    return `<div class="shop-item"><strong>${swatch}${item.name}</strong><small>${item.desc}</small><div class="shop-foot">${foot}</div></div>`;
+        ? `<span class="shop-owned">${t('✓ Aktiv')}</span>`
+        : `<span class="shop-owned">${t('Gekauft')}</span><button type="button" data-equip="${item.id}">${t('Anlegen')}</button>`;
+    } else if (owns(item.id)) foot = `<span class="shop-owned">${t('✓ Gekauft')}</span>`;
+    else if (item.requires && !isSolved(item.requires)) foot = `<span class="shop-locked">${t('🔒 ab {level}', { level: t(levelLabel(item.requires)) })}</span>`;
+    else foot = `<b>${item.price}</b><button type="button" data-buy="${item.id}" class="${seals < item.price ? 'short' : ''}">${t('Kaufen')}</button>`;
+    return `<div class="shop-item"><strong>${swatch}${t(item.name)}</strong><small>${t(item.desc)}</small><div class="shop-foot">${foot}</div></div>`;
   }
 
   function render() {
-    sealsEl.textContent = `${seals} Siegel`;
+    sealsEl.textContent = t('{n} Siegel', { n: seals });
     shelvesEl.innerHTML = SHELVES.map(([shelf, title]) => `
-      <p class="shop-shelf">${title}</p>
+      <p class="shop-shelf">${t(title)}</p>
       <div class="shop-grid">${SHOP_ITEMS.filter((i) => i.shelf === shelf).map(renderItem).join('')}</div>
     `).join('');
   }
@@ -138,13 +122,13 @@ export function createShop({ isSolved, levelLabel, onBuy, onEquip, onClose }: Sh
     overlay.inert = false; // the main menu marks every other overlay inert, the shop included
     for (const el of behind()) el.inert = true;
     opened = true;
-    subEl.textContent = subtitle;
+    subEl.textContent = t(subtitle);
     const total = earned.reduce((a, [, n]) => a + n, 0);
-    earnedEl.textContent = total > 0 ? `+${total} in diesem Level` : '';
-    breakdownEl.innerHTML = earned.map(([label, n]) => `<span>${label} +${n}</span>`).join('');
+    earnedEl.textContent = total > 0 ? t('+{n} in diesem Level', { n: total }) : '';
+    breakdownEl.innerHTML = earned.map(([label, n]) => `<span>${t(label)} +${n}</span>`).join('');
     actions = buttons;
     actionsEl.innerHTML = buttons
-      .map((b, i) => `<button type="button" data-action="${i}" class="${b.primary ? 'btn-primary' : 'btn-ghost-text'}">${b.label}</button>`)
+      .map((b, i) => `<button type="button" data-action="${i}" class="${b.primary ? 'btn-primary' : 'btn-ghost-text'}">${t(b.label)}</button>`)
       .join('');
     render();
     card.focus({ preventScroll: true });

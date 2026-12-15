@@ -4,6 +4,7 @@
 // =============================================================================
 
 import type { InkColor } from './inkBrushVariants.ts';
+import { readStored, writeStored } from './storage.ts';
 
 const BASE = (import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/');
 
@@ -73,7 +74,7 @@ export const UPGRADE_CARDS: UpgradeCard[] = [
     id: 'falz-origami-spiegel',
     category: 'falz',
     name: 'Origami-Spiegel',
-    desc: 'Projektile über einen 180°-Flip machen +40% DMG',
+    desc: 'Türme auf einer 180°-Klappe machen +40% DMG',
     icon: `${BASE}ui/cards/icons/icon_falz_flip180.png`,
     values: {
       flipDmgMult: 1.4,
@@ -137,7 +138,7 @@ export const UPGRADE_CARDS: UpgradeCard[] = [
     category: 'tinte',
     inkColor: 'indigo',
     name: 'Indigo-Flut',
-    desc: 'Hinterlässt 4 Sek. eine bremsende Tintenpfütze',
+    desc: 'Tintenpfützen halten 4 Sek. länger und bremsen stärker',
     icon: `${BASE}ui/cards/icons/icon_tinte_seal.png`,
     iconFilter: 'hue-rotate(215deg) saturate(0.95) brightness(0.92)',
     values: {
@@ -194,12 +195,29 @@ export const UPGRADE_CARDS: UpgradeCard[] = [
 ];
 
 // ── Laufzeit-Status (aktive Upgrades im aktuellen Run) ──────────────────────
+const STORE_KEY = 'crease_upgrades';
 const activeUpgradeIds = new Set<string>();
 let activeInkColor: InkColor = 'indigo';
+
+function saveUpgrades() {
+  writeStored(STORE_KEY, JSON.stringify({ ids: [...activeUpgradeIds], ink: activeInkColor }));
+}
+
+function loadUpgrades() {
+  try {
+    const data = JSON.parse(readStored(STORE_KEY) || '{}');
+    if (Array.isArray(data.ids)) {
+      for (const id of data.ids) if (UPGRADE_CARDS.some((c) => c.id === id)) activeUpgradeIds.add(id);
+    }
+    if (UPGRADE_CARDS.some((c) => c.inkColor === data.ink)) activeInkColor = data.ink;
+  } catch (_) {}
+}
+loadUpgrades();
 
 export function resetRunUpgrades() {
   activeUpgradeIds.clear();
   activeInkColor = 'indigo';
+  saveUpgrades();
 }
 
 export function applyUpgradeCard(card: UpgradeCard | null | undefined): void {
@@ -208,6 +226,7 @@ export function applyUpgradeCard(card: UpgradeCard | null | undefined): void {
   if (card.inkColor) {
     activeInkColor = card.inkColor;
   }
+  saveUpgrades();
 }
 
 export function hasUpgrade(id: string): boolean {

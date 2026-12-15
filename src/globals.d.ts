@@ -8,4 +8,5 @@ interface Window {
   __q?: FrameRequestCallback[];
   __seed?: number;
   __t?: any;
+  __i18nMissing?: Set<string>;
 }

@@ -125,6 +125,10 @@ export interface Enemy {
   glideGoal: THREE.Vector3;
   inkVuln?: number;
   inkGold?: number;
+  burnTimer?: number;
+  burnDps?: number;
+  bleedTimer?: number;
+  paperBonus?: number;
   lastSpeedMult?: number;
   repelledWalls?: Set<number>;
 }
