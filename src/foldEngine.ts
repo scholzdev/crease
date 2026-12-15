@@ -9,30 +9,50 @@ const _tmpUp = new THREE.Vector3();
 const _base = new THREE.Vector3();
 const _Y = new THREE.Vector3(0, 1, 0);
 
+export type FoldType = 'wall' | 'flip' | 'pleat';
+
+/** A crease as authored: plane point (px, pz), horizontal normal (nx, nz), fold progress 0..1. */
+export interface FoldInput {
+  type: FoldType;
+  progress: number;
+  px: number;
+  pz: number;
+  nx: number;
+  nz: number;
+}
+
+/** A crease after updateFoldFrames: also carries its folded world-space frame. */
+export interface Fold extends FoldInput {
+  worldP: THREE.Vector3;
+  worldN: THREE.Vector3;
+  worldA: THREE.Vector3;
+  worldUp: THREE.Vector3;
+}
+
 /**
  * Evaluates a flat-sheet point (flatX, flatY, flatZ) and optional quaternion
  * through all active folds, including a watertight C0-continuous origami
  * corner-gusset solver whenever two perpendicular 90° walls cross (no torn corner!).
  */
 export function evaluatePointThroughFolds(
-  flatX,
-  flatY,
-  flatZ,
-  outPos,
-  outQuat = null,
-  upToCount = null,
-  foldsList = []
-) {
+  flatX: number,
+  flatY: number,
+  flatZ: number,
+  outPos: THREE.Vector3,
+  outQuat: THREE.Quaternion | null = null,
+  upToCount: number | null = null,
+  foldsList: FoldInput[] = []
+): void {
   const count = upToCount === null ? foldsList.length : upToCount;
   outPos.set(flatX, flatY, flatZ);
   if (outQuat) outQuat.identity();
 
   // The first wall that lifted this point, and where the point was just before that wall,
   // so a crossing perpendicular wall forms a gusset on top of earlier folds (pleats) instead of tearing.
-  let liftWall = null;
+  let liftWall: Fold | null = null;
 
   for (let i = 0; i < count; i++) {
-    const f = foldsList[i];
+    const f = foldsList[i] as Fold; // updateFoldFrames has filled the world frame
     if (f.progress <= 0.0005) continue;
 
     // A wall crossing the wall that already lifted this point: build the box-corner gusset.
@@ -119,10 +139,10 @@ export function evaluatePointThroughFolds(
   }
 }
 
-export function updateFoldFrames(foldsList = []) {
+export function updateFoldFrames(foldsList: FoldInput[] = []): void {
   const q = new THREE.Quaternion();
   for (let i = 0; i < foldsList.length; i++) {
-    const f = foldsList[i];
+    const f = foldsList[i] as Fold;
     if (!f.worldP) {
       f.worldP = new THREE.Vector3();
       f.worldN = new THREE.Vector3();

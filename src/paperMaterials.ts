@@ -1,10 +1,17 @@
 import * as THREE from 'three';
+import type { Point2 } from './gameDefs.ts';
 
-let cachedWashiImage = null;
-let boardPaperImage = null; // shop skin for the board's top side; null = the default washi
+let cachedWashiImage: CanvasImageSource | null = null;
+let boardPaperImage: CanvasImageSource | null = null; // shop skin for the board's top side; null = the default washi
 
-export function setBoardPaperImage(image) {
+export function setBoardPaperImage(image: CanvasImageSource | null): void {
   boardPaperImage = image;
+}
+
+function get2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('2d canvas unavailable');
+  return ctx;
 }
 
 /**
@@ -12,7 +19,7 @@ export function setBoardPaperImage(image) {
  * Calls onWashiReady(img) once the Washi cardstock image is ready so board
  * canvas textures can redraw with real organic Japanese paper fibers.
  */
-export function loadStudioTextures(onWashiReady) {
+export function loadStudioTextures(onWashiReady?: (img: CanvasImageSource) => void) {
   const base = (import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/');
   const loader = new THREE.TextureLoader();
 
@@ -24,8 +31,9 @@ export function loadStudioTextures(onWashiReady) {
   deskTex.anisotropy = 8;
 
   const washiBumpTex = loader.load(`${base}textures/washi_cream.jpg`, (tex) => {
-    cachedWashiImage = tex.image;
-    if (onWashiReady) onWashiReady(tex.image);
+    const img = tex.image as CanvasImageSource;
+    cachedWashiImage = img;
+    if (onWashiReady) onWashiReady(img);
   });
   washiBumpTex.wrapS = THREE.RepeatWrapping;
   washiBumpTex.wrapT = THREE.RepeatWrapping;
@@ -43,7 +51,7 @@ export function createContactShadowTexture(size = 128) {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
-  const ctx = canvas.getContext('2d');
+  const ctx = get2d(canvas);
   const r = size / 2;
   const grad = ctx.createRadialGradient(r, r, r * 0.15, r, r, r);
   grad.addColorStop(0, 'rgba(38, 30, 22, 0.34)');
@@ -65,7 +73,7 @@ export function createPaperGrainTexture(size = 256) {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
-  const ctx = canvas.getContext('2d');
+  const ctx = get2d(canvas);
 
   ctx.fillStyle = '#808080';
   ctx.fillRect(0, 0, size, size);
@@ -115,7 +123,7 @@ export function createWashiBumpTexture(size = 512) {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
-  const ctx = canvas.getContext('2d');
+  const ctx = get2d(canvas);
 
   ctx.fillStyle = '#808080';
   ctx.fillRect(0, 0, size, size);
@@ -162,7 +170,7 @@ export function createWashiBumpTexture(size = 512) {
  * Draws clearly visible organic Japanese Washi kozo-paper fibers & warm pulp
  * mottling onto the 1024x1024 board texture so it reads strongly at game zoom.
  */
-function drawWashiFibers(ctx, res, alphaScale = 1.0) {
+function drawWashiFibers(ctx: CanvasRenderingContext2D, res: number, alphaScale = 1.0) {
   // Soft handmade paper-pulp clouds (gives that tactile crinkled Washi depth from board_concept.jpg!)
   for (let i = 0; i < 320; i++) {
     const x = Math.random() * res;
@@ -207,11 +215,11 @@ function drawWashiFibers(ctx, res, alphaScale = 1.0) {
   ctx.restore();
 }
 
-export function createBoardTopTexture(roadPoints, boardSize = 12, res = 1024) {
+export function createBoardTopTexture(roadPoints: Point2[], boardSize = 12, res = 1024) {
   const canvas = document.createElement('canvas');
   canvas.width = res;
   canvas.height = res;
-  const ctx = canvas.getContext('2d');
+  const ctx = get2d(canvas);
 
   // Crisp, bright warm-ivory Japanese Washi cardstock (real Nano Banana 3 Kozo Washi photograph!)
   ctx.fillStyle = '#fbf7ee';
@@ -228,10 +236,10 @@ export function createBoardTopTexture(roadPoints, boardSize = 12, res = 1024) {
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, res - 2, res - 2);
 
-  const toPx = (v) => ((v + boardSize / 2) / boardSize) * res;
+  const toPx = (v: number) => ((v + boardSize / 2) / boardSize) * res;
 
   // Debossed dashed 6x6 crease grid (subtle highlight + warm charcoal dash)
-  const drawGridLines = (offset, style, lw) => {
+  const drawGridLines = (offset: number, style: string, lw: number) => {
     ctx.save();
     ctx.strokeStyle = style;
     ctx.lineWidth = lw;
@@ -353,11 +361,11 @@ export function createBoardTopTexture(roadPoints, boardSize = 12, res = 1024) {
  * Draws the matte terracotta bottom-surface texture of the full 6x6 origami sheet:
  * subtle cream dashed grid + crisp white-ink underside road.
  */
-export function createBoardBottomTexture(roadPoints, boardSize = 12, res = 1024) {
+export function createBoardBottomTexture(roadPoints: Point2[], boardSize = 12, res = 1024) {
   const canvas = document.createElement('canvas');
   canvas.width = res;
   canvas.height = res;
-  const ctx = canvas.getContext('2d');
+  const ctx = get2d(canvas);
 
   // Matte terracotta Washi cardstock
   ctx.fillStyle = '#b85346';
@@ -387,7 +395,7 @@ export function createBoardBottomTexture(roadPoints, boardSize = 12, res = 1024)
   ctx.lineWidth = 6;
   ctx.strokeRect(3, 3, res - 6, res - 6);
 
-  const toPx = (v) => ((v + boardSize / 2) / boardSize) * res;
+  const toPx = (v: number) => ((v + boardSize / 2) / boardSize) * res;
 
   // Cream dashed grid
   ctx.save();
@@ -457,8 +465,8 @@ export function createBoardBottomTexture(roadPoints, boardSize = 12, res = 1024)
   return tex;
 }
 
-export function createPaperMaterials(grainTex) {
-  const make = (color, extra = {}) =>
+export function createPaperMaterials(grainTex: THREE.Texture) {
+  const make = (color: number, extra: THREE.MeshStandardMaterialParameters = {}) =>
     new THREE.MeshStandardMaterial({
       color,
       roughness: 0.92,

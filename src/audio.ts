@@ -1,16 +1,16 @@
 // ============================================================
 // PROCEDURAL PAPER SOUND EFFECTS + PERSISTENT MUTE
 // ============================================================
-import { readStored, writeStored } from './storage.js';
+import { readStored, writeStored } from './storage.ts';
 
-let audioCtx = null;
+let audioCtx: AudioContext | null = null;
 let muted = readStored('crease_muted') === '1';
 
 export function isMuted() {
   return muted;
 }
 
-export function setMuted(val) {
+export function setMuted(val: unknown) {
   muted = !!val;
   writeStored('crease_muted', muted ? '1' : '0');
   return muted;
@@ -23,7 +23,7 @@ export function toggleMuted() {
 function ensureAudio() {
   if (muted) return;
   if (!audioCtx) {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (Ctx) audioCtx = new Ctx();
   }
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();

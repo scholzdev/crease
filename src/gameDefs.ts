@@ -1,11 +1,35 @@
-// Board size, tower stats and geometry helpers shared by the game (main.js) and scripts/verify_balance.mjs,
+// Board size, tower stats and geometry helpers shared by the game (main.ts) and scripts/verify_balance.ts,
 // so the balance check always tests the numbers the game uses.
+
+import type { FoldType } from './foldEngine.ts';
 
 export const BOARD_SIZE = 12;
 export const GRID_N = 6;
 export const TILE_SIZE = BOARD_SIZE / GRID_N; // 2.0
 
-export const TOWER_DEFS = {
+export type TowerKey = 'watchtower' | 'crane' | 'mortar' | 'prism' | 'ink' | 'ridge' | 'snapper' | 'stapler';
+
+export interface TowerDef {
+  name: string;
+  role: string;
+  cost: number;
+  range: number;
+  fireRate: number;
+  damage: number;
+  projSpeed: number;
+  splash: number;
+  color: number;
+  wallNote: string;
+  groundOnly?: boolean;
+  flatOnly?: boolean;
+  pierce?: boolean;
+  onFold?: FoldType[];
+  siteHint?: string;
+  snap?: { radius: number; damage: number };
+  slow?: { mult: number; time: number };
+}
+
+export const TOWER_DEFS: Record<TowerKey, TowerDef> = {
   watchtower: {
     name: 'Wachturm',
     role: 'Schnellfeuer · Einzelziel',
@@ -116,7 +140,12 @@ export const TOWER_DEFS = {
   },
 };
 
-export function pointToSegDist(px, pz, a, b) {
+export interface Point2 {
+  x: number;
+  y: number;
+}
+
+export function pointToSegDist(px: number, pz: number, a: Point2, b: Point2): number {
   const vx = b.x - a.x;
   const vz = b.y - a.y;
   const wx = px - a.x;
@@ -132,11 +161,29 @@ export function pointToSegDist(px, pz, a, b) {
 // Ink tower: the ink chosen at the Lv 2 upgrade decides what its puddles do (the brush tip only follows the color).
 // slow: speed factor on the puddle, dps: damage per second, vuln: damage taken from all sources,
 // goldMult: kill reward, bothSides: soaks through the sheet, igniteRadius: turns nearby puddles into this ink.
-export const INK_TYPES = {
+export type InkKey = 'indigo' | 'red' | 'turquoise' | 'gold' | 'ember';
+
+export interface InkType {
+  short: string;
+  name: string;
+  color: number;
+  core: number;
+  slow: number;
+  dps: number;
+  dur: number;
+  unlock: string | null;
+  desc: string;
+  vuln?: number;
+  bothSides?: boolean;
+  goldMult?: number;
+  igniteRadius?: number;
+}
+
+export const INK_TYPES: Record<InkKey, InkType> = {
   indigo: { short: 'Indigo', name: 'Indigo', color: 0x22294a, core: 0xd9ad55, slow: 0.6, dps: 15, dur: 9.5, unlock: null, desc: 'Bremst Käfer um 40 % und ätzt 15 Schaden pro Sekunde.' },
   red: { short: 'Rot', name: 'Siegellack-Rot', color: 0x9e2f27, core: 0xe0a07a, slow: 1, dps: 0, vuln: 1.35, dur: 9.5, unlock: 'puzzle-2', desc: 'Kein eigener Schaden, aber Käfer in der Pfütze nehmen +35 % Schaden von allen Türmen.' },
   turquoise: { short: 'Türkis', name: 'Türkis', color: 0x2f9c94, core: 0xbfe8e2, slow: 0.75, dps: 8, dur: 9.5, bothSides: true, unlock: 'puzzle-4', desc: 'Sickert durchs Papier: wirkt oben und unten zugleich, dafür schwächer (−25 % Tempo, 8/s).' },
   gold: { short: 'Gold', name: 'Blattgold', color: 0xc99649, core: 0xf6e2a8, slow: 1, dps: 5, goldMult: 1.6, dur: 9.5, unlock: 'puzzle-6', desc: 'Käfer, die auf der Pfütze sterben, geben +60 % Papier.' },
   ember: { short: 'Glut', name: 'Glut', color: 0x2a1d1a, core: 0xff6a2a, slow: 1, dps: 35, dur: 4, igniteRadius: 2.4, unlock: 'puzzle-8', desc: 'Brennt 35 Schaden pro Sekunde für 4 Sekunden und entzündet Pfützen in der Nähe.' },
 };
-export const INK_KEYS = Object.keys(INK_TYPES);
+export const INK_KEYS = Object.keys(INK_TYPES) as InkKey[];

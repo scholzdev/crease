@@ -1,7 +1,9 @@
 // Erzähltexte für das Sammlungs-Menü. Zahlen wie Kosten, Reichweite und Schaden kommen live aus
-// TOWER_DEFS und FOLD_TOOL_DEFS in main.js. Hier stehen nur Regeln, die der Code so umsetzt.
+// TOWER_DEFS und FOLD_TOOL_DEFS in main.ts. Hier stehen nur Regeln, die der Code so umsetzt.
 
-export const TOWER_INFO = {
+export type EntryInfo = { blurb: string; pros: string[]; cons: string[]; tip: string; bonus?: string };
+
+export const TOWER_INFO: Record<string, EntryInfo> = {
   watchtower: {
     blurb: 'Der Allrounder. Der Wachturm feuert schnell kleine Papierpfeile auf den Käfer, der am weitesten vorne läuft.',
     pros: ['Hohe Feuerrate bei kleinem Preis', 'Trifft auch fliegende Käfer'],
@@ -52,7 +54,7 @@ export const TOWER_INFO = {
   },
 };
 
-export const FOLD_INFO = {
+export const FOLD_INFO: Record<string, EntryInfo> = {
   wall: {
     blurb: 'Die Wand klappt die Papierhälfte hinter der Falzlinie um 90° nach oben. Türme auf der Wand sehen weiter und treffen härter.',
     pros: [

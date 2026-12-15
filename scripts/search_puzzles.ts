@@ -16,9 +16,10 @@
 // allow.folds; mid-wave purchases other than the scripted ones. The random tab of P8 is covered once per distinct
 // vellum position (not per gold tab position).
 //
-// The intended solutions are the SOLUTIONS table in search_puzzles.client.js.
+// The intended solutions are the SOLUTIONS table in search_puzzles.client.ts.
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import type { Plugin } from 'vite';
 
 const args = process.argv.slice(2);
 const flags = args.filter((a) => a.startsWith('--'));
@@ -35,7 +36,7 @@ if (levels.length) query.set('levels', levels.join(','));
 if (flags.includes('--quick')) query.set('quick', '1');
 const page = `/?${query}`;
 
-// Appended to main.js by this server only, so the game source stays as it is.
+// Appended to main.ts by this server only, so the game source stays as it is.
 const HOOK = `
 window.__t = { renderer, state, towers, customFolds, paperTabs, placeTower, upgradeTower, placeKirigamiCut, addCustomFold, toggleCustomFold, removeCustomFold, getCandidateLines, foldLineKey, TOWER_DEFS, FOLD_TOOL_DEFS, KIRIGAMI_DEF };
 `;
@@ -45,10 +46,10 @@ function boot() {
   window.__vt = 0;
   window.__q = [];
   window.__seed = 1;
-  performance.now = () => window.__vt;
-  window.requestAnimationFrame = (cb) => window.__q.push(cb);
+  performance.now = () => window.__vt!;
+  window.requestAnimationFrame = (cb) => window.__q!.push(cb);
   Math.random = () => {
-    const a = (window.__seed = (window.__seed + 0x6d2b79f5) | 0);
+    const a = (window.__seed = (window.__seed! + 0x6d2b79f5) | 0);
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
@@ -58,7 +59,7 @@ function boot() {
   localStorage.setItem('crease_tut_done', '1');
   // Sounds draw from Math.random, which would tie the results to the machine's sample rate.
   localStorage.setItem('crease_muted', '1');
-  addEventListener('error', (e) => (window.__loadError ??= String(e.error?.stack ?? e.message ?? e.target.src)), true);
+  addEventListener('error', (e) => (window.__loadError ??= String(e.error?.stack ?? e.message ?? (e.target as HTMLScriptElement).src)), true);
   addEventListener('load', () => {
     if (window.__searchStarted) return;
     const message = `search client did not start. ${window.__loadError ?? ''}`;
@@ -66,13 +67,19 @@ function boot() {
   });
 }
 
-async function finish(code) {
+async function finish(code: number) {
   await server.close();
   process.exit(code);
 }
 
-function receive(body) {
-  let msg;
+type Summary = { level: string; runs: number; timeouts: number; note: string; problems: string[] };
+type Message =
+  | { type: 'progress'; done: number; total: number; level: string }
+  | { type: 'error'; message: string }
+  | { type: 'result'; levels: Summary[] };
+
+function receive(body: string) {
+  let msg: Message;
   try {
     msg = JSON.parse(body);
   } catch {
@@ -94,14 +101,14 @@ function receive(body) {
   }
 }
 
-const plugin = {
+const plugin: Plugin = {
   name: 'search-puzzles',
-  transform(code, id) {
-    if (id.split('?')[0].endsWith('/src/main.js')) return { code: code + HOOK, map: null };
+  transform(code: string, id: string) {
+    if (id.split('?')[0].endsWith('/src/main.ts')) return { code: code + HOOK, map: null };
   },
   transformIndexHtml: () => [
     { tag: 'script', children: `(${boot})();`, injectTo: 'head-prepend' },
-    { tag: 'script', attrs: { type: 'module', src: '/scripts/search_puzzles.client.js' }, injectTo: 'body' },
+    { tag: 'script', attrs: { type: 'module', src: '/scripts/search_puzzles.client.ts' }, injectTo: 'body' },
   ],
   configureServer(vite) {
     vite.middlewares.use('/__search', (req, res) => {
@@ -125,5 +132,5 @@ const server = await createServer({
   plugins: [plugin],
 });
 await server.listen();
-console.log(`Puzzle search: ${new URL(page, server.resolvedUrls.local[0])}`);
+console.log(`Puzzle search: ${new URL(page, server.resolvedUrls!.local[0])}`);
 console.log(noOpen ? 'Open that URL in a browser to start.' : 'Keep the browser tab open until the summary appears.');

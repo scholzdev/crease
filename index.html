@@ -194,23 +194,48 @@
         <h2 id="menu-title">CREASE</h2>
         <p>Origami Puzzles</p>
         <div class="menu-page" data-page="main">
-          <button type="button" class="btn-primary" data-act="play">Spielen</button>
-          <button type="button" class="btn-ghost-text" data-act="levels">Level wählen</button>
-          <button type="button" class="btn-ghost-text" data-act="tutorial">Tutorial</button>
-          <button type="button" class="btn-ghost-text" data-act="shop">Laden</button>
-          <button type="button" class="btn-ghost-text" data-act="collection">Sammlung</button>
-          <button type="button" class="btn-ghost-text" data-act="settings">Einstellungen</button>
-          <button type="button" class="btn-ghost-text" data-act="close">Zurück zum Spiel</button>
+          <button type="button" class="menu-link menu-link-primary" data-act="play">Weiterspielen</button>
+          <button type="button" class="menu-link" data-act="new-game" hidden>Neues Spiel</button>
+          <button type="button" class="menu-link" data-act="collection">Sammlung</button>
+          <button type="button" class="menu-link" data-act="settings">Einstellungen</button>
         </div>
         <div class="menu-page" data-page="levels" hidden>
           <div id="menu-levels" class="menu-levels"></div>
           <button type="button" class="btn-ghost-text" data-act="main">Zurück</button>
         </div>
-        <div class="menu-page" data-page="settings" hidden>
-          <button type="button" id="menu-sound" class="btn-ghost-text"></button>
-          <button type="button" id="menu-speed" class="btn-ghost-text"></button>
-          <button type="button" id="menu-reset" class="btn-ghost-text"></button>
-          <button type="button" class="btn-ghost-text" data-act="main">Zurück</button>
+        <div class="menu-page settings-view" data-page="settings" hidden>
+          <button type="button" class="settings-back" data-act="main">← Zurück</button>
+          <div class="settings-header">
+            <span class="reward-gem" aria-hidden="true"></span>
+            <h3>EINSTELLUNGEN</h3>
+            <span class="settings-sub">CREASE · OPTIONEN</span>
+          </div>
+          <div class="settings-columns">
+            <section class="settings-col">
+              <h4>AUDIO &amp; SPIEL</h4>
+              <div class="settings-row">
+                <span>Ton</span>
+                <button type="button" id="menu-sound" class="settings-toggle"></button>
+              </div>
+              <div class="settings-row">
+                <span>Standard-Tempo</span>
+                <button type="button" id="menu-speed" class="settings-segment"></button>
+              </div>
+              <div class="settings-row">
+                <span>Fortschritt</span>
+                <button type="button" id="menu-reset" class="settings-danger"></button>
+              </div>
+            </section>
+            <section class="settings-col">
+              <h4>STEUERUNG</h4>
+              <ul class="settings-keys">
+                <li><kbd>R</kbd><span>Turm &amp; Vorschau drehen</span></li>
+                <li><kbd>Shift + Ziehen</kbd><span>Kamera bewegen</span></li>
+                <li><kbd>Ziehen</kbd><span>Kamera drehen</span></li>
+                <li><kbd>Mausrad</kbd><span>Zoomen</span></li>
+              </ul>
+            </section>
+          </div>
         </div>
       </div>
     </div>
@@ -285,6 +310,6 @@
       </div>
     </div>
 
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

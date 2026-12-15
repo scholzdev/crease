@@ -7,7 +7,7 @@ import {
   createPaperMaterials,
   loadStudioTextures,
   setBoardPaperImage,
-} from './paperMaterials.js';
+} from './paperMaterials.ts';
 import {
   createWatchtowerMesh,
   createCraneMesh,
@@ -22,8 +22,8 @@ import {
   createBeetleMesh,
   createGliderMesh,
   createScorpionBossMesh,
-} from './origamiModels.js';
-import { LEVELS } from './levels.js';
+} from './origamiModels.ts';
+import { LEVELS } from './levels.ts';
 import {
   UPGRADE_CONFIG,
   CARD_TAGS,
@@ -32,14 +32,28 @@ import {
   applyUpgradeCard,
   hasUpgrade,
   getUpgradeValue,
-} from './upgradeCards.js';
-import { BOARD_SIZE, GRID_N, TILE_SIZE, TOWER_DEFS, INK_TYPES, INK_KEYS, pointToSegDist } from './gameDefs.js';
-import { isMuted, toggleMuted, playPaperFoldSound, playShotSound } from './audio.js';
-import { evaluatePointThroughFolds as evalFoldsEngine, updateFoldFrames as updateFramesEngine } from './foldEngine.js';
-import { createCollection } from './collection.js';
-import { createMenu } from './menu.js';
-import { createShop, owns, addSeals, resetShop, activePaper } from './shop.js';
-import { readStored, writeStored, readStoredList } from './storage.js';
+  getActiveInkColor,
+  resetRunUpgrades,
+} from './upgradeCards.ts';
+import { createInkBrushVariant } from './inkBrushVariants.ts';
+import { BOARD_SIZE, GRID_N, TILE_SIZE, TOWER_DEFS, INK_TYPES, INK_KEYS, pointToSegDist } from './gameDefs.ts';
+import { isMuted, toggleMuted, playPaperFoldSound, playShotSound } from './audio.ts';
+import { evaluatePointThroughFolds as evalFoldsEngine, updateFoldFrames as updateFramesEngine } from './foldEngine.ts';
+import { createCollection } from './collection.ts';
+import { createMenu } from './menu.ts';
+import { createShop, owns, addSeals, resetShop, activePaper } from './shop.ts';
+import { readStored, writeStored, readStoredList } from './storage.ts';
+import { byId, need } from './dom.ts';
+import type { TowerKey, TowerDef, InkKey } from './gameDefs.ts';
+import type { FoldType, FoldInput } from './foldEngine.ts';
+import type { Wave } from './levels.ts';
+import type { ShopItem } from './shop.ts';
+import type { FoldToolDef } from './collection.ts';
+import type { PaperMats } from './origamiModels.ts';
+import type {
+  Side, ToolMode, TileBiome, CustomFold, FoldCandidate, PaperTab, KirigamiTile, Tower, Enemy, Projectile,
+  FxRing, LaserBeam, Confetti, Placed, InkBlotch, RoadSegment, HoveredTile, GameState, MaterialHolder, CreaseLine, NewFold,
+} from './types.ts';
 
 // ============================================================
 // CONFIG & CONSTANTS
@@ -47,7 +61,7 @@ import { readStored, writeStored, readStoredList } from './storage.js';
 // `?dev` must not work in the published build; vite drops the cheat branches when DEV is false.
 const DEV_MODE = import.meta.env.DEV && new URLSearchParams(window.location.search).has('dev');
 if (DEV_MODE) {
-  const sub = document.querySelector('.brand-sub');
+  const sub = document.querySelector<HTMLElement>('.brand-sub');
   if (sub) sub.textContent = 'DEV MODE · ∞ Papier';
 }
 
@@ -64,7 +78,7 @@ function saveProgress() {
 }
 
 
-const TOWER_MESH_FACTORIES = {
+const TOWER_MESH_FACTORIES: Record<TowerKey, (mats: PaperMats) => THREE.Group> = {
   watchtower: createWatchtowerMesh,
   crane: createCraneMesh,
   mortar: createMortarMesh,
@@ -75,15 +89,15 @@ const TOWER_MESH_FACTORIES = {
   stapler: createStaplerMesh,
 };
 
-const SHOT_PITCH = { crane: 840, mortar: 320, ridge: 520, stapler: 700 };
+const SHOT_PITCH: Partial<Record<TowerKey, number>> = { crane: 840, mortar: 320, ridge: 520, stapler: 700 };
 
 const FOLD_RULES = { maxUses: 3, priceStep: 0.25, refund: 0.5 };
 // Shop upgrades from the "Falten" shelf apply in every level; read live so a purchase counts at once.
 const foldMaxUses = () => FOLD_RULES.maxUses + (owns('tough-paper') ? 1 : 0);
 const foldPriceStep = () => (owns('soft-fiber') ? 0.15 : FOLD_RULES.priceStep);
 // "Werkstatt" shelf: free play only, so the puzzle solutions stay exact.
-const workshop = (id) => currentLevel.advancedRules && owns(id);
-const FLAT_BLOCKER_FOLDS = ['wall', 'pleat', 'flip'];
+const workshop = (id: string) => currentLevel.advancedRules && owns(id);
+const FLAT_BLOCKER_FOLDS: FoldType[] = ['wall', 'pleat', 'flip'];
 
 const KIRIGAMI_DEF = {
   name: 'Kirigami-Podest',
@@ -131,7 +145,7 @@ const RELIC_POOL = [
   },
 ];
 
-const FOLD_TOOL_DEFS = {
+const FOLD_TOOL_DEFS: Record<FoldType, FoldToolDef & { short: string; note: string }> = {
   wall: {
     name: '90° Wand',
     short: 'Wand',
@@ -156,10 +170,10 @@ const FOLD_TOOL_DEFS = {
 };
 
 // Shared material set so disposeObject3D never disposes shared palette materials
-let sharedMaterialSet = new Set();
-function disposeObject3D(obj) {
+let sharedMaterialSet = new Set<THREE.Material>();
+function disposeObject3D(obj: THREE.Object3D | null) {
   if (!obj) return;
-  obj.traverse((child) => {
+  obj.traverse((child: MaterialHolder) => {
     if (child.geometry && !child.geometry.userData?.shared) {
       child.geometry.dispose();
     }
@@ -175,7 +189,7 @@ function disposeObject3D(obj) {
 // ============================================================
 // THREE.JS SCENE & STUDIO LIGHTING
 // ============================================================
-const container = document.getElementById('canvas-root');
+const container = byId('canvas-root');
 const stage = new THREE.Scene();
 stage.background = new THREE.Color(0xc8c2b6);
 // Everything that belongs to the board lives under `scene`, a group that can be turned over.
@@ -185,7 +199,7 @@ stage.add(scene);
 
 // Board-local points need a trip through world space once the board is turned over.
 const _aimWorld = new THREE.Vector3();
-function lookAtLocal(obj, targetLocal) {
+function lookAtLocal(obj: THREE.Object3D, targetLocal: THREE.Vector3) {
   _aimWorld.copy(targetLocal);
   scene.localToWorld(_aimWorld);
   obj.lookAt(_aimWorld);
@@ -236,7 +250,7 @@ container.appendChild(renderer.domElement);
 
 // Custom 360° warm Japanese studio softbox environment (no dark voids!) so metallic
 // gold-leaf, silver staples, and liquid sumi-e ink gleam evenly from EVERY camera angle.
-function createWarmStudioEnvironment(renderer) {
+function createWarmStudioEnvironment(renderer: THREE.WebGLRenderer) {
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0xe6dfd2);
 
@@ -385,7 +399,7 @@ const { deskTex, washiBumpTex } = loadStudioTextures(() => {
   paperBotMat.needsUpdate = true;
   // Also upgrade all shared origami paper & gold-foil materials with the Washi fiber bump map
   for (const m of Object.values(mats)) {
-    if (m && m.isMeshStandardMaterial && m.bumpMap) {
+    if (m instanceof THREE.MeshStandardMaterial && m.bumpMap) {
       m.bumpMap = washiBumpTex;
       m.needsUpdate = true;
     }
@@ -426,8 +440,8 @@ paperBotMesh.receiveShadow = true;
 scene.add(paperBotMesh);
 
 // Dynamic Random Paper Tabs (1x1, 2x1, or 3x1 flaps unfolding at random spots along any of the 4 edges!)
-const paperTabs = []; // { edge, startIdx, len, tiles: [{col,row}], cfg, geo, base, mesh, biome, progress }
-const extraTileBiomes = new Map(); // "col,row" -> 'vellum' | 'gold'
+const paperTabs: PaperTab[] = []; // { edge, startIdx, len, tiles: [{col,row}], cfg, geo, base, mesh, biome, progress }
+const extraTileBiomes = new Map<string, TileBiome>(); // "col,row" -> 'vellum' | 'gold'
 
 // Translucent 3D Ghost Fold Preview Mesh (shows exact 3D result of hovered crease before clicking!)
 const GHOST_SEGS = 24;
@@ -458,27 +472,27 @@ scene.add(goalCore);
 // ============================================================
 // ARBITRARY NESTED FOLD MATH ENGINE (delegates to src/foldEngine.js)
 // ============================================================
-const customFolds = [];
+const customFolds: CustomFold[] = [];
 let nextFoldId = 1;
 let meshDirty = true;
 
 function evaluatePointThroughFolds(
-  flatX,
-  flatY,
-  flatZ,
-  outPos,
-  outQuat = null,
-  upToCount = null,
-  foldsList = customFolds
+  flatX: number,
+  flatY: number,
+  flatZ: number,
+  outPos: THREE.Vector3,
+  outQuat: THREE.Quaternion | null = null,
+  upToCount: number | null = null,
+  foldsList: FoldInput[] = customFolds
 ) {
   evalFoldsEngine(flatX, flatY, flatZ, outPos, outQuat, upToCount, foldsList);
 }
 
-function updateFoldFrames(foldsList = customFolds) {
+function updateFoldFrames(foldsList: FoldInput[] = customFolds) {
   updateFramesEngine(foldsList);
 }
 
-function updateGhostFoldPreview(cand, type) {
+function updateGhostFoldPreview(cand: FoldCandidate, type: FoldType) {
   const key = `${type}|${cand.px}|${cand.pz}|${cand.nx}|${cand.nz}|${customFolds.map((f) => f.progress.toFixed(2)).join(',')}`;
   ghostPaperMesh.visible = true;
   if (key === lastGhostKey) return;
@@ -616,11 +630,11 @@ facingConeMesh.visible = false;
 scene.add(facingConeMesh);
 
 // Live 3D translucent placement preview for the selected tower (rotates with [R]!)
-const placementPreviewCache = new Map();
-let activePlacementPreview = null;
+const placementPreviewCache = new Map<TowerKey, THREE.Group>();
+let activePlacementPreview: THREE.Group | null = null;
 
-function stylePlacementPreview(root, valid) {
-  root.traverse((child) => {
+function stylePlacementPreview(root: THREE.Object3D, valid: boolean) {
+  root.traverse((child: MaterialHolder) => {
     if (child.isMesh) {
       child.castShadow = false;
       child.receiveShadow = false;
@@ -656,7 +670,7 @@ function stylePlacementPreview(root, valid) {
   });
 }
 
-function getPlacementPreview(type) {
+function getPlacementPreview(type: TowerKey) {
   if (placementPreviewCache.has(type)) return placementPreviewCache.get(type);
   const factory = TOWER_MESH_FACTORIES[type];
   if (!factory) return null;
@@ -694,7 +708,7 @@ for (let k = 0; k < 14; k++) {
   const z = -5.2 + k * 0.8;
   const back = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.52), tutGuideBackMat);
   const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.4), tutGuideMat);
-  for (const [mesh, y] of [[back, 0.064], [dash, 0.07]]) {
+  for (const [mesh, y] of [[back, 0.064], [dash, 0.07]] as const) {
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(-2, y, z);
     tutGuideGroup.add(mesh);
@@ -704,19 +718,19 @@ tutGuideGroup.visible = false;
 scene.add(tutGuideGroup);
 
 // A puzzle may limit what it offers via level.allow = { folds, kirigami, towers }. An absent list allows everything.
-function isOffered(kind, key) {
+function isOffered(kind: 'towers' | 'folds' | 'kirigami', key: string) {
   return DEV_MODE || !currentLevel.allow?.[kind] || currentLevel.allow[kind].includes(key);
 }
 
 // "wall x=-2", "pleat z=0", "flip d=3,-3"
-function foldLineKey(type, c) {
+function foldLineKey(type: FoldType, c: FoldCandidate) {
   const line = Math.abs(c.nx) === 1 ? `x=${c.px}` : Math.abs(c.nz) === 1 ? `z=${c.pz}` : `d=${c.px},${c.pz}`;
   return `${type} ${line}`;
 }
 
 // Build list of all snapable candidate fold lines on the 6x6 board
-function getCandidateLines(foldType) {
-  const lines = [];
+function getCandidateLines(foldType: FoldType) {
+  const lines: FoldCandidate[] = [];
   if (foldType === 'pleat') {
     [-2, 0, 2].forEach((x) =>
       lines.push({ a: new THREE.Vector2(x, -6), b: new THREE.Vector2(x, 6), px: x, pz: 0, nx: 1, nz: 0, label: `V(${x})` })
@@ -750,7 +764,7 @@ function getCandidateLines(foldType) {
 // ============================================================
 // GAME STATE
 // ============================================================
-const state = {
+const state: GameState = {
   gold: 55,
   lives: 10,
   waveIndex: 0,
@@ -767,25 +781,26 @@ const state = {
   bossSpawned: false,
   gameOver: false,
   relics: new Set(),
+  placementFacing: 0, // quarter turns of the next placed tower
 };
 
-const towers = [];
-const enemies = [];
-const projectiles = [];
-const fxRings = [];
-const laserBeams = [];
-const confetti = [];
-const chewedHoles = [];
-const goldSealTiles = new Set();
-const goldSealMeshes = [];
-const inkBlotches = [];
-const kirigamiTiles = new Map(); // key "col,row" -> { col, row, x, z, mesh, holeMesh }
+const towers: Tower[] = [];
+const enemies: Enemy[] = [];
+const projectiles: Projectile[] = [];
+const fxRings: FxRing[] = [];
+const laserBeams: LaserBeam[] = [];
+const confetti: Confetti[] = [];
+const chewedHoles: Placed[] = [];
+const goldSealTiles = new Set<string>();
+const goldSealMeshes: Placed[] = [];
+const inkBlotches: InkBlotch[] = [];
+const kirigamiTiles = new Map<string, KirigamiTile>(); // key "col,row" -> { col, row, x, z, mesh, holeMesh }
 
 // Dynamic road segments rebuilt per level
-let roadSegments = [];
+let roadSegments: RoadSegment[] = [];
 let totalRoadLength = 0;
 
-function rebuildRoadData(points) {
+function rebuildRoadData(points: THREE.Vector2[]) {
   roadSegments = [];
   totalRoadLength = 0;
   for (let i = 0; i < points.length - 1; i++) {
@@ -798,7 +813,7 @@ function rebuildRoadData(points) {
 }
 rebuildRoadData(currentLevel.roadPoints);
 
-function sampleRoadFlat(dist) {
+function sampleRoadFlat(dist: number) {
   const d = Math.max(0, Math.min(dist, totalRoadLength));
   for (const seg of roadSegments) {
     if (d <= seg.startDist + seg.len) {
@@ -812,23 +827,23 @@ function sampleRoadFlat(dist) {
   return currentLevel.roadPoints[currentLevel.roadPoints.length - 1].clone();
 }
 
-function tileToCenter(col, row) {
+function tileToCenter(col: number, row: number) {
   return {
     x: -BOARD_SIZE / 2 + TILE_SIZE * (col + 0.5),
     z: -BOARD_SIZE / 2 + TILE_SIZE * (row + 0.5),
   };
 }
 
-function getTileBiome(col, row) {
+function getTileBiome(col: number, row: number) {
   if (col >= 0 && col < GRID_N && row >= 0 && row < GRID_N) return 'cream';
   return extraTileBiomes.get(`${col},${row}`) || null;
 }
 
-function isTileInBounds(col, row) {
+function isTileInBounds(col: number, row: number) {
   return getTileBiome(col, row) !== null;
 }
 
-function isEdgeTileBlockedByRoadEndpoint(col, row) {
+function isEdgeTileBlockedByRoadEndpoint(col: number, row: number) {
   const { x, z } = tileToCenter(col, row);
   const startPt = currentLevel.roadPoints[0];
   const endPt = currentLevel.roadPoints[currentLevel.roadPoints.length - 1];
@@ -843,7 +858,7 @@ function isEdgeTileBlockedByRoadEndpoint(col, row) {
  * Unfolds a compact 1x1, 2x1, or 3x1 origami paper tab at a random valid spot
  * along any of the 4 edges (never covering road entry/exit or existing tabs!).
  */
-function unlockRandomPaperWing(preferredBiome = null, forceEdge = null) {
+function unlockRandomPaperWing(preferredBiome: TileBiome | null = null, forceEdge: string | null = null) {
   const sizes = forceEdge ? [3] : [1, 2, 2, 3];
   const chosenLen = sizes[Math.floor(Math.random() * sizes.length)];
   const allEdges = [
@@ -912,7 +927,7 @@ function unlockRandomPaperWing(preferredBiome = null, forceEdge = null) {
   return null;
 }
 
-function placeKirigamiCut(col, row) {
+function placeKirigamiCut(col: number, row: number) {
   if (!isTileInBounds(col, row)) return false;
   const key = `${col},${row}`;
   if (currentLevel.roadTiles.has(key)) {
@@ -978,28 +993,28 @@ function placeKirigamiCut(col, row) {
 // ============================================================
 // TOWERS & CUSTOM FOLDS PLACEMENT
 // ============================================================
-function foldPrice(type) {
+function foldPrice(type: FoldType) {
   const base = FOLD_TOOL_DEFS[type].cost;
   return currentLevel.advancedRules ? Math.round(base * (1 + foldPriceStep() * customFolds.length)) : base;
 }
 
-function inFoldRegion(f, x, z) {
+function inFoldRegion(f: FoldInput, x: number, z: number) {
   const d = (x - f.px) * f.nx + (z - f.pz) * f.nz;
   return f.type === 'pleat' ? Math.abs(d) < 1.5 : d > 0.0001;
 }
 
 // shortcut: logische Position, gestapelte Falzen werden nicht verkettet, ausbauen wenn Stapel zählen
-function carrierFold(x, z, types, minProgress) {
+function carrierFold(x: number, z: number, types: FoldType[], minProgress: number) {
   return customFolds.find((f) => types.includes(f.type) && f.progress >= minProgress && inFoldRegion(f, x, z)) || null;
 }
 
-function towerSiteOk(def, x, z, minProgress = 0.7) {
+function towerSiteOk(def: TowerDef, x: number, z: number, minProgress = 0.7) {
   if (def.onFold) return !!carrierFold(x, z, def.onFold, minProgress);
   if (def.flatOnly) return !carrierFold(x, z, FLAT_BLOCKER_FOLDS, 0.15);
   return true;
 }
 
-function siteBlockReason(type, col, row) {
+function siteBlockReason(type: TowerKey, col: number, row: number) {
   const def = TOWER_DEFS[type];
   const { x, z } = tileToCenter(col, row);
   // Puzzles lock their towers, so only free play can add a tower after the flip exists.
@@ -1009,19 +1024,19 @@ function siteBlockReason(type, col, row) {
   return towerSiteOk(def, x, z) ? null : def.siteHint;
 }
 
-function towerDamageMults(t, tileKey, onGoldWing) {
+function towerDamageMults(t: Tower, tileKey: string, onGoldWing: boolean) {
   return {
     lvlMult: 1 + (t.level - 1) * 0.4,
     sealMult: (goldSealTiles.has(tileKey) ? 1.5 : 1) * (onGoldWing ? 1.5 : 1),
   };
 }
 
-function snapBurst(t) {
-  const { snap } = t.def;
+function snapBurst(t: Tower) {
+  const { snap } = t.def; // only called for towers that have one
   const biome = getTileBiome(t.col, t.row);
   const { lvlMult, sealMult } = towerDamageMults(t, `${t.col},${t.row}`, biome === 'gold');
-  const dmg = Math.round(snap.damage * lvlMult * sealMult);
-  const radius = snap.radius * (t.wallBoost ? 1.75 : 1);
+  const dmg = Math.round(snap!.damage * lvlMult * sealMult);
+  const radius = snap!.radius * (t.wallBoost ? 1.75 : 1);
   for (const e of enemies) {
     if (e.dead) continue;
     if (biome !== 'vellum' && e.currentSide !== t.currentSide) continue;
@@ -1034,7 +1049,7 @@ function snapBurst(t) {
 // UPGRADE_COST[level] = price to fold a tower from that level to the next.
 const UPGRADE_COST = [0, 55, 85];
 
-function placeTower(col, row, type, free = false) {
+function placeTower(col: number, row: number, type: TowerKey, free = false) {
   if (!free && currentLevel.lockTowers && !DEV_MODE) {
     showToast('In diesem Puzzle sind Türme fix — löse es durch Falten!');
     return false;
@@ -1071,7 +1086,8 @@ function placeTower(col, row, type, free = false) {
   mesh.scale.setScalar(0.01);
 
   const initFacing = state.placementFacing || 0;
-  towers.push({
+  const activeInk = type === 'ink' ? getActiveInkColor() : null;
+  const towerEntry: Tower = {
     col,
     row,
     x,
@@ -1087,14 +1103,40 @@ function placeTower(col, row, type, free = false) {
     facingAngle: initFacing * (Math.PI / 2),
     worldPos: new THREE.Vector3(x, 0.03, z),
     paid: !free && !DEV_MODE,
-    ink: type === 'ink' ? 'indigo' : null,
-  });
+    ink: activeInk,
+    inkBrush: null,
+  };
+  towers.push(towerEntry);
+
+  if (type === 'ink' && activeInk) {
+    createInkBrushVariant(activeInk, activeInk)
+      .then((variant) => {
+        if (!towers.includes(towerEntry)) return;
+        mesh.children.forEach((ch) => {
+          if (!ch.userData?.isContactShadow) ch.visible = false;
+        });
+        const grp = variant.group;
+        const box = new THREE.Box3().setFromObject(grp);
+        const size = box.getSize(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z) || 1;
+        const s = 1.08 / maxDim;
+        grp.scale.setScalar(s);
+        grp.updateMatrixWorld(true);
+        const box2 = new THREE.Box3().setFromObject(grp);
+        const center2 = box2.getCenter(new THREE.Vector3());
+        grp.position.set(-center2.x, -box2.min.y, -center2.z);
+        mesh.add(grp);
+        towerEntry.inkBrush = variant;
+      })
+      .catch((err) => console.warn('[Crease] Ink brush variant failed:', err));
+  }
+
   if (!free) playPaperFoldSound(false);
   updateUI();
   return true;
 }
 
-function rotateTower(tower) {
+function rotateTower(tower: Tower) {
   if (!tower) return;
   tower.facing = ((tower.facing || 0) + 1) % 4;
   tower.facingTurns = (tower.facingTurns || 0) + 1;
@@ -1104,13 +1146,13 @@ function rotateTower(tower) {
 }
 
 // 75 % of what the player actually paid (90 % with the free-play shop bonus); free starter towers only refund their upgrades.
-function refundFor(tower) {
+function refundFor(tower: Tower) {
   const upgradesSpent = UPGRADE_COST.slice(1, tower.level).reduce((a, b) => a + b, 0);
   const rate = workshop('clean-unfold') ? 0.9 : 0.75;
   return Math.round(((tower.paid ? tower.def.cost : 0) + upgradesSpent) * rate);
 }
 
-function unfoldTower(tower) {
+function unfoldTower(tower: Tower) {
   if (currentLevel.lockTowers && !DEV_MODE) {
     showToast('Start-Türme sind in diesem Puzzle fest verankert!');
     return;
@@ -1133,7 +1175,7 @@ function unfoldTower(tower) {
   updateUI();
 }
 
-function upgradeTower(tower, ink = null) {
+function upgradeTower(tower: Tower, ink: InkKey | null = null) {
   if (currentLevel.lockTowers && !DEV_MODE) {
     showToast('Start-Türme sind in diesem Puzzle fest verankert!');
     return;
@@ -1164,7 +1206,7 @@ function upgradeTower(tower, ink = null) {
   updateUI();
 }
 
-function isCreaseBlockedByTower(cand) {
+function isCreaseBlockedByTower(cand: FoldCandidate) {
   for (const t of towers) {
     if (pointToSegDist(t.x, t.z, cand.a, cand.b) < 0.78) return t;
   }
@@ -1173,7 +1215,7 @@ function isCreaseBlockedByTower(cand) {
 
 // A flip mirrors its flap, towers included; refuse one that would drop a tower onto the road.
 // shortcut: tests each tower's flat tile only, not where earlier folds have already carried it; fine until stacked flips matter.
-function mirrorTileOnRoad(f, x, z) {
+function mirrorTileOnRoad(f: CreaseLine, x: number, z: number) {
   const len = Math.hypot(f.nx, f.nz);
   const nx = f.nx / len;
   const nz = f.nz / len;
@@ -1184,11 +1226,11 @@ function mirrorTileOnRoad(f, x, z) {
   return currentLevel.roadTiles.has(`${col},${row}`);
 }
 
-function flipLandsTowerOnRoad(cand) {
+function flipLandsTowerOnRoad(cand: CreaseLine) {
   return towers.some((t) => mirrorTileOnRoad(cand, t.x, t.z));
 }
 
-function addCustomFold(cand, type) {
+function addCustomFold(cand: FoldCandidate, type: FoldType) {
   if (isCreaseBlockedByTower(cand)) {
     showToast('Ein Turm blockiert diese Falzlinie!');
     return false;
@@ -1247,7 +1289,7 @@ function addCustomFold(cand, type) {
   const tz = cand.nz > 0.1 ? (6 - cand.pz) / cand.nz : cand.nz < -0.1 ? (-6 - cand.pz) / cand.nz : 99;
   const flapSpan = Math.max(1.8, Math.min(tx, tz));
 
-  const fold = {
+  const fold: NewFold = {
     id: nextFoldId++,
     type,
     px: cand.px,
@@ -1266,7 +1308,7 @@ function addCustomFold(cand, type) {
     stampFired: false,
     lineMesh,
   };
-  customFolds.push(fold);
+  customFolds.push(fold as CustomFold); // its world frame arrives with the next updateFoldFrames
   meshDirty = true;
   playPaperFoldSound(type === 'flip');
   showToast(`${def.name} #${customFolds.length} geritzt & gefaltet! (Taste ${customFolds.length})`);
@@ -1281,7 +1323,7 @@ function addCustomFold(cand, type) {
   return true;
 }
 
-function toggleCustomFold(index) {
+function toggleCustomFold(index: number) {
   const f = customFolds[index];
   if (!f || state.gameOver) return;
   if (f.cooldown > 0) return;
@@ -1308,7 +1350,7 @@ function toggleCustomFold(index) {
   renderFoldsDock();
 }
 
-function removeCustomFold(index, torn = false) {
+function removeCustomFold(index: number, torn = false) {
   const f = customFolds[index];
   if (!f || state.gameOver) return;
   if (f.lineMesh) {
@@ -1353,7 +1395,7 @@ SHARED_ORB_GEO.userData.shared = true;
 const SHARED_PIERCE_ORB_GEO = new THREE.OctahedronGeometry(0.22, 0);
 SHARED_PIERCE_ORB_GEO.userData.shared = true;
 
-function spawnConfetti(pos, color = 0x26282e, count = 7) {
+function spawnConfetti(pos: THREE.Vector3, color = 0x26282e, count = 7) {
   for (let i = 0; i < count; i++) {
     const mat = new THREE.MeshStandardMaterial({
       color: i % 3 === 0 ? 0xfaf6ec : color,
@@ -1376,7 +1418,7 @@ function spawnConfetti(pos, color = 0x26282e, count = 7) {
   }
 }
 
-function spawnInkBlotch(flatX, flatZ, side = 'top', isRorschach = false, ink = 'indigo', tower = null) {
+function spawnInkBlotch(flatX: number, flatZ: number, side: Side = 'top', isRorschach = false, ink: InkKey = 'indigo', tower: Tower | null = null) {
   const inkDef = INK_TYPES[ink];
   const group = new THREE.Group();
   const mainDisc = new THREE.Mesh(
@@ -1434,7 +1476,7 @@ function spawnInkBlotch(flatX, flatZ, side = 'top', isRorschach = false, ink = '
   }
 }
 
-function spawnChewedHole(flatX, flatZ) {
+function spawnChewedHole(flatX: number, flatZ: number) {
   const ring = new THREE.Mesh(
     new THREE.CircleGeometry(0.42, 10),
     new THREE.MeshBasicMaterial({ color: 0x1b1e2b, side: THREE.DoubleSide })
@@ -1444,7 +1486,7 @@ function spawnChewedHole(flatX, flatZ) {
   chewedHoles.push({ mesh: ring, x: flatX, z: flatZ });
 }
 
-function spawnLaserSegment(a, b, color = 0x3b8ea5, radius = 0.07) {
+function spawnLaserSegment(a: THREE.Vector3, b: THREE.Vector3, color = 0x3b8ea5, radius = 0.07) {
   const dist = a.distanceTo(b);
   if (dist < 0.05) return;
   const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 });
@@ -1456,7 +1498,7 @@ function spawnLaserSegment(a, b, color = 0x3b8ea5, radius = 0.07) {
   laserBeams.push({ mesh, age: 0, dur: 0.24 });
 }
 
-function firePrismLaser(tower, target, dmg) {
+function firePrismLaser(tower: Tower, target: Enemy, dmg: number) {
   const origin = new THREE.Vector3(0, tower.mesh.userData.muzzleY || 0.86, 0);
   tower.mesh.localToWorld(origin);
   scene.worldToLocal(origin);
@@ -1464,7 +1506,7 @@ function firePrismLaser(tower, target, dmg) {
 
   const onVellum = getTileBiome(tower.col, tower.row) === 'vellum';
   const hitSet = new Set();
-  const hitAlongSegment = (segA, segB, segDmg, ringColor) => {
+  const hitAlongSegment = (segA: THREE.Vector3, segB: THREE.Vector3, segDmg: number, ringColor: number) => {
     const ab = new THREE.Vector3().subVectors(segB, segA);
     const abLenSq = ab.lengthSq() || 1;
     for (const e of enemies) {
@@ -1490,7 +1532,7 @@ function firePrismLaser(tower, target, dmg) {
   for (let bounce = 0; bounce <= 2; bounce++) {
     const maxLen = bounce === 0 ? 11.5 : 10.5;
     let bestT = maxLen;
-    let bestWall = null;
+    let bestWall: CustomFold | null = null;
 
     if (bounce < 2) {
       for (const f of customFolds) {
@@ -1534,7 +1576,7 @@ function firePrismLaser(tower, target, dmg) {
   playShotSound(980);
 }
 
-function spawnShockRing(pos, color = 0xb85346, maxRadius = 2.4) {
+function spawnShockRing(pos: THREE.Vector3, color = 0xb85346, maxRadius = 2.4) {
   const ring = new THREE.Mesh(
     SHARED_RING_GEO,
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
@@ -1545,7 +1587,7 @@ function spawnShockRing(pos, color = 0xb85346, maxRadius = 2.4) {
   fxRings.push({ mesh: ring, age: 0, dur: 0.42, maxRadius });
 }
 
-function fireProjectile(tower, target, wallBoost, wallDir) {
+function fireProjectile(tower: Tower, target: Enemy, wallBoost: boolean, wallDir: THREE.Vector3) {
   const worldOrigin = new THREE.Vector3(0, tower.mesh.userData.muzzleY || 0.9, 0);
   tower.mesh.localToWorld(worldOrigin);
   scene.worldToLocal(worldOrigin);
@@ -1616,7 +1658,7 @@ function fireProjectile(tower, target, wallBoost, wallDir) {
 // ENEMIES & WAVES
 // ============================================================
 let nextEnemyId = 1;
-function spawnEnemy(wave, isBoss = false) {
+function spawnEnemy(wave: Wave, isBoss = false) {
   const isScorpion = isBoss && !!wave.scorpionBoss;
   const isUnderside = !isScorpion && Math.random() < (wave.undersideChance || 0);
   const isChewer = !isUnderside && !isBoss && Math.random() < (wave.chewerChance || 0);
@@ -1625,7 +1667,7 @@ function spawnEnemy(wave, isBoss = false) {
     : createBeetleMesh(mats, isBoss, isUnderside, isChewer);
   scene.add(mesh);
 
-  let ghostRing = null;
+  let ghostRing: THREE.Mesh | null = null;
   if (isUnderside || isChewer) {
     ghostRing = new THREE.Mesh(
       new THREE.RingGeometry(0.18, 0.36, 20),
@@ -1666,10 +1708,10 @@ function spawnEnemy(wave, isBoss = false) {
     walkCycle: 0,
     worldPos: new THREE.Vector3(),
     dead: false,
-  });
+  } as Enemy); // no glide fields: only gliders read them
 }
 
-function spawnGlider(wave, slotIdx = 0) {
+function spawnGlider(wave: Wave, slotIdx = 0) {
   const mesh = createGliderMesh(mats);
   scene.add(mesh);
   const startX = -4.2 + (slotIdx % 4) * 2.4;
@@ -1699,10 +1741,10 @@ function spawnGlider(wave, slotIdx = 0) {
     walkCycle: 0,
     worldPos: startPos.clone(),
     dead: false,
-  });
+  } as Enemy); // no chew or slow fields: they are read only after landing, as undefined
 }
 
-function removeEnemyVisuals(e) {
+function removeEnemyVisuals(e: Enemy) {
   scene.remove(e.mesh);
   disposeObject3D(e.mesh);
   if (e.ghostRing) {
@@ -1711,7 +1753,7 @@ function removeEnemyVisuals(e) {
   }
 }
 
-function damageEnemy(e, amount, source = null) {
+function damageEnemy(e: Enemy, amount: number, source: Tower | null = null) {
   if (e.dead) return;
   e.hp -= amount * (e.inkVuln || 1);
   const hpBg = e.mesh.userData.hpBg;
@@ -1741,16 +1783,16 @@ const mouseNDC = new THREE.Vector2();
 const flatPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const _boardRay = new THREE.Ray();
 const _boardInv = new THREE.Matrix4();
-let hoveredTile = null;
-let hoveredCrease = null;
+let hoveredTile: HoveredTile | null = null;
+let hoveredCrease: FoldCandidate | null = null;
 let pointerDown = false;
 let isDragging = false;
 let dragStart = { x: 0, y: 0 };
 let lastPointer = { x: 0, y: 0 };
 
-let hoveredTowerUnit = null;
+let hoveredTowerUnit: Tower | null = null;
 
-function updateHover(clientX, clientY) {
+function updateHover(clientX: number, clientY: number) {
   mouseNDC.x = (clientX / window.innerWidth) * 2 - 1;
   mouseNDC.y = -(clientY / window.innerHeight) * 2 + 1;
 
@@ -1844,8 +1886,16 @@ function updateHover(clientX, clientY) {
     if (Math.abs(hit.x) > BOARD_SIZE / 2 + 2 || Math.abs(hit.z) > BOARD_SIZE / 2 + 2) return;
   }
 
+  if (!state.toolMode) {
+    hoverCursor.visible = false;
+    rangeRing.visible = false;
+    facingConeMesh.visible = false;
+    if (activePlacementPreview) (activePlacementPreview as THREE.Group).visible = false; // TS knows it is null here (reset above); kept as it was
+    return;
+  }
+
   if (state.toolMode === 'fold') {
-    const cands = getCandidateLines(state.toolType);
+    const cands = getCandidateLines(state.toolType as FoldType);
     let best = null;
     let bestDist = 1.15;
     for (const c of cands) {
@@ -1885,7 +1935,7 @@ function updateHover(clientX, clientY) {
       creaseArrow.material.color.setHex(blocked ? 0x6b1414 : 0xb85346);
       creaseArrow.visible = true;
       if (!blocked) {
-        updateGhostFoldPreview(best, state.toolType);
+        updateGhostFoldPreview(best, state.toolType as FoldType);
       } else {
         ghostPaperMesh.visible = false;
       }
@@ -1903,8 +1953,8 @@ function updateHover(clientX, clientY) {
   const baseValid =
     state.toolMode === 'kirigami'
       ? !currentLevel.roadTiles.has(key) && !kirigamiTiles.has(key) && isOffered('kirigami', key)
-      : !currentLevel.roadTiles.has(key) && !existing && isOffered('towers', state.toolType);
-  const siteReason = baseValid && state.toolMode === 'tower' ? siteBlockReason(state.toolType, col, row) : null;
+      : !currentLevel.roadTiles.has(key) && !existing && isOffered('towers', state.toolType as string);
+  const siteReason = baseValid && state.toolMode === 'tower' ? siteBlockReason(state.toolType as TowerKey, col, row) : null;
   const valid = baseValid && !siteReason;
   hoveredTile = { col, row, valid, siteReason };
 
@@ -1921,7 +1971,7 @@ function updateHover(clientX, clientY) {
     hoverCursor.visible = true;
 
     if (state.toolMode === 'tower') {
-      const def = TOWER_DEFS[state.toolType];
+      const def = TOWER_DEFS[state.toolType as TowerKey];
       rangeRing.position.copy(cPos);
       rangeRing.quaternion.copy(cQuat);
       rangeRing.rotateX(-Math.PI / 2);
@@ -1937,7 +1987,7 @@ function updateHover(clientX, clientY) {
       facingConeMesh.visible = valid;
 
       if (!existing) {
-        const preview = getPlacementPreview(state.toolType);
+        const preview = getPlacementPreview(state.toolType as TowerKey);
         if (preview) {
           const hasKiri = kirigamiTiles.has(key);
           const pPos = new THREE.Vector3();
@@ -1980,8 +2030,19 @@ window.addEventListener('pointermove', (e) => {
     if (isDragging) {
       const dx = e.clientX - lastPointer.x;
       const dy = e.clientY - lastPointer.y;
-      orbit.targetAzimuth -= dx * 0.0085;
-      orbit.targetPolar = Math.max(0.22, Math.min(2.92, orbit.targetPolar - dy * 0.0075));
+      if (e.shiftKey) {
+        // Shift + Drag = Pan / Move camera smoothly along the XZ board plane
+        const panSpeed = 0.024 / Math.max(0.55, orbit.zoom);
+        const rightX = Math.cos(orbit.azimuth);
+        const rightZ = -Math.sin(orbit.azimuth);
+        const fwdX = -Math.sin(orbit.azimuth);
+        const fwdZ = -Math.cos(orbit.azimuth);
+        cameraTarget.x = Math.max(-10, Math.min(10, cameraTarget.x - (dx * rightX - dy * fwdX) * panSpeed));
+        cameraTarget.z = Math.max(-10, Math.min(10, cameraTarget.z - (dx * rightZ - dy * fwdZ) * panSpeed));
+      } else {
+        orbit.targetAzimuth -= dx * 0.0085;
+        orbit.targetPolar = Math.max(0.22, Math.min(2.92, orbit.targetPolar - dy * 0.0075));
+      }
       lastPointer.x = e.clientX;
       lastPointer.y = e.clientY;
       hoverCursor.visible = false;
@@ -2021,18 +2082,32 @@ window.addEventListener('pointerup', (e) => {
     updateHover(e.clientX, e.clientY);
     return;
   }
+  const clearToolSelection = () => {
+    state.toolMode = null;
+    state.toolType = null;
+    document.querySelectorAll<HTMLElement>('.tool-btn').forEach((b) => b.classList.remove('active'));
+    hoverCursor.visible = false;
+    rangeRing.visible = false;
+    facingConeMesh.visible = false;
+    if (activePlacementPreview) activePlacementPreview.visible = false;
+  };
+
   closeTowerPanel();
   if (state.toolMode === 'fold' && hoveredCrease) {
-    addCustomFold(hoveredCrease, state.toolType);
+    addCustomFold(hoveredCrease, state.toolType as FoldType);
+    clearToolSelection();
     return;
   }
   if (state.toolMode === 'kirigami' && hoveredTile && hoveredTile.valid) {
     placeKirigamiCut(hoveredTile.col, hoveredTile.row);
+    clearToolSelection();
     updateHover(e.clientX, e.clientY);
     return;
   }
   if (state.toolMode === 'tower' && hoveredTile && hoveredTile.valid) {
-    placeTower(hoveredTile.col, hoveredTile.row, state.toolType);
+    if (placeTower(hoveredTile.col, hoveredTile.row, state.toolType as TowerKey)) {
+      clearToolSelection();
+    }
     updateHover(e.clientX, e.clientY);
   } else if (state.toolMode === 'tower' && hoveredTile?.siteReason) {
     showToast(hoveredTile.siteReason);
@@ -2071,7 +2146,7 @@ const boardFlip = { target: 0, t: 0, axis: new THREE.Vector3(1, 0, 0), reach: BO
 const _partBox = new THREE.Box3();
 
 // Distance from the axis to the farthest paper edge, unfolded tabs included.
-function boardReach(axisAlongX) {
+function boardReach(axisAlongX: boolean) {
   let reach = BOARD_SIZE / 2;
   for (const { cfg } of paperTabs) {
     reach = Math.max(reach, axisAlongX ? Math.abs(cfg.cz) + cfg.d / 2 : Math.abs(cfg.cx) + cfg.w / 2);
@@ -2084,9 +2159,9 @@ function boardHeight() {
   scene.updateMatrixWorld(true);
   let top = 0;
   scene.traverseVisible((o) => {
-    const pos = o.geometry?.attributes.position;
-    if (!pos || o.isSprite) return;
-    top = Math.max(top, _partBox.setFromBufferAttribute(pos).applyMatrix4(o.matrixWorld).max.y);
+    const pos = (o as THREE.Mesh).geometry?.attributes.position;
+    if (!pos || o instanceof THREE.Sprite) return;
+    top = Math.max(top, _partBox.setFromBufferAttribute(pos as THREE.BufferAttribute).applyMatrix4(o.matrixWorld).max.y);
   });
   return top;
 }
@@ -2112,7 +2187,7 @@ function toggleUndersideView() {
   boardFlip.target = boardFlip.target ? 0 : 1;
 }
 
-function updateBoardFlip(rawDt) {
+function updateBoardFlip(rawDt: number) {
   const dir = Math.sign(boardFlip.target - boardFlip.t);
   if (dir === 0) return;
   boardFlip.t = THREE.MathUtils.clamp(boardFlip.t + (dir * rawDt) / BOARD_FLIP_SECONDS, 0, 1);
@@ -2147,7 +2222,7 @@ window.addEventListener('keydown', (e) => {
   if (isModalOpen()) {
     if (e.key === ' ') {
       e.preventDefault();
-      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      (document.activeElement as HTMLElement | null)?.blur?.();
     }
     return;
   }
@@ -2207,7 +2282,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === ' ') {
     // Prevent Space from re-clicking focused buttons (like ↺ Reset) or starting waves behind Relic/End modals!
     e.preventDefault();
-    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    (document.activeElement as HTMLElement | null)?.blur?.();
     if (!state.waveActive && !state.gameOver) {
       startWave();
     }
@@ -2217,36 +2292,36 @@ window.addEventListener('keydown', (e) => {
 // ============================================================
 // UI WIRING
 // ============================================================
-const uiWave = document.getElementById('ui-wave');
-const uiGold = document.getElementById('ui-gold');
-const uiLives = document.getElementById('ui-lives');
-const btnWave = document.getElementById('btn-wave');
-const btnPause = document.getElementById('btn-pause');
-const btnSpeed = document.getElementById('btn-speed');
-const btnFlipView = document.getElementById('btn-flipview');
-const btnMute = document.getElementById('btn-mute');
-const btnCollection = document.getElementById('btn-collection');
-const btnReset = document.getElementById('btn-reset');
-const relicOverlay = document.getElementById('relic-overlay');
-const relicGrid = document.getElementById('relic-grid');
-const myFoldsRow = document.getElementById('my-folds-row');
-const levelBar = document.getElementById('level-bar');
-const puzzleTitle = document.getElementById('puzzle-title');
-const puzzleGoal = document.getElementById('puzzle-goal');
-const waveIntelEl = document.getElementById('wave-intel');
-const overlay = document.getElementById('overlay');
-const overlayTitle = document.getElementById('overlay-title');
-const overlayDesc = document.getElementById('overlay-desc');
-const overlayBtn = document.getElementById('overlay-btn');
-const overlayNext = document.getElementById('overlay-next');
-const toastEl = document.getElementById('toast');
-const hoverInfoEl = document.getElementById('hover-info');
-const tutCard = document.getElementById('tutorial-card');
-const tutStepEl = document.getElementById('tut-step');
-const tutTitleEl = document.getElementById('tut-title');
-const tutDescEl = document.getElementById('tut-desc');
-const tutBarFill = document.getElementById('tut-bar-fill');
-const tutSkipBtn = document.getElementById('tut-skip');
+const uiWave = byId('ui-wave');
+const uiGold = byId('ui-gold');
+const uiLives = byId('ui-lives');
+const btnWave = byId<HTMLButtonElement>('btn-wave');
+const btnPause = byId<HTMLButtonElement>('btn-pause');
+const btnSpeed = byId<HTMLButtonElement>('btn-speed');
+const btnFlipView = byId<HTMLButtonElement>('btn-flipview');
+const btnMute = byId<HTMLButtonElement>('btn-mute');
+const btnCollection = byId<HTMLButtonElement>('btn-collection');
+const btnReset = byId<HTMLButtonElement>('btn-reset');
+const relicOverlay = byId('relic-overlay');
+const relicGrid = byId('relic-grid');
+const myFoldsRow = byId('my-folds-row');
+const levelBar = byId('level-bar');
+const puzzleTitle = byId('puzzle-title');
+const puzzleGoal = byId('puzzle-goal');
+const waveIntelEl = byId('wave-intel');
+const overlay = byId('overlay');
+const overlayTitle = byId('overlay-title');
+const overlayDesc = byId('overlay-desc');
+const overlayBtn = byId<HTMLButtonElement>('overlay-btn');
+const overlayNext = byId<HTMLButtonElement>('overlay-next');
+const toastEl = byId('toast');
+const hoverInfoEl = byId('hover-info');
+const tutCard = byId('tutorial-card');
+const tutStepEl = byId('tut-step');
+const tutTitleEl = byId('tut-title');
+const tutDescEl = byId('tut-desc');
+const tutBarFill = byId('tut-bar-fill');
+const tutSkipBtn = byId<HTMLButtonElement>('tut-skip');
 
 // ============================================================
 // INTERACTIVE 6-STEP TUTORIAL
@@ -2292,7 +2367,7 @@ const tut = {
 };
 
 function clearTutHighlights() {
-  document.querySelectorAll('.tut-highlight').forEach((el) => el.classList.remove('tut-highlight'));
+  document.querySelectorAll<HTMLElement>('.tut-highlight').forEach((el) => el.classList.remove('tut-highlight'));
 }
 
 function renderTutorialStep() {
@@ -2324,7 +2399,7 @@ function startTutorial() {
   showToast('Tutorial gestartet — folge den 6 kurzen Schritten!');
 }
 
-function advanceTutorial(expectedStep) {
+function advanceTutorial(expectedStep: number) {
   if (!tut.active || tut.step !== expectedStep) return;
   tut.step++;
   playPaperFoldSound(false);
@@ -2361,7 +2436,7 @@ tutSkipBtn.addEventListener('click', () => {
 let dockHoverActive = false;
 
 // Displayed stats of a tower type at a level; towerObj (optional) adds its tile bonuses. Shared by hover info and tower panel.
-function towerStats(d, lvl, towerObj = null, boosted = false) {
+function towerStats(d: TowerDef, lvl: number, towerObj: Tower | null = null, boosted = false) {
   const tileKey = towerObj ? `${towerObj.col},${towerObj.row}` : '';
   const tBiome = towerObj ? getTileBiome(towerObj.col, towerObj.row) : 'cream';
   const onGoldWing = tBiome === 'gold';
@@ -2385,7 +2460,7 @@ function towerStats(d, lvl, towerObj = null, boosted = false) {
   };
 }
 
-function showTowerHoverInfo(type, boosted = false, towerObj = null) {
+function showTowerHoverInfo(type: TowerKey, boosted = false, towerObj: Tower | null = null) {
   infoEnemy = null;
   const d = TOWER_DEFS[type];
   if (!d) return;
@@ -2425,21 +2500,21 @@ function showTowerHoverInfo(type, boosted = false, towerObj = null) {
 // ============================================================
 // TOWER PANEL: click a tower -> stats, next-level preview, upgrade / rotate / unfold
 // ============================================================
-const towerPanelEl = document.getElementById('tower-panel');
-let panelTower = null;
+const towerPanelEl = byId('tower-panel');
+let panelTower: Tower | null = null;
 let panelKey = '';
-let panelInk = 'indigo'; // ink picked in the panel for the Lv 2 upgrade of an ink tower
+let panelInk: InkKey = 'indigo'; // ink picked in the panel for the Lv 2 upgrade of an ink tower
 
-function inkUnlocked(key) {
+function inkUnlocked(key: InkKey) {
   return DEV_MODE || !INK_TYPES[key].unlock || owns(`ink-${key}`);
 }
 
-function needsInkChoice(t) {
+function needsInkChoice(t: Tower) {
   return t.type === 'ink' && t.level === 1;
 }
 
 // Upgrade from the panel or the U key: an ink tower on Lv 1 upgrades with the ink picked in its open panel.
-function upgradeFromUI(t) {
+function upgradeFromUI(t: Tower) {
   if (needsInkChoice(t) && panelTower !== t) {
     openTowerPanel(t);
     showToast('Wähle zuerst eine Tinte für Lv 2.');
@@ -2449,7 +2524,7 @@ function upgradeFromUI(t) {
 }
 const _panelPos = new THREE.Vector3();
 
-function openTowerPanel(tower) {
+function openTowerPanel(tower: Tower) {
   if (panelTower !== tower) panelInk = tower.ink || 'indigo';
   panelTower = tower;
   panelKey = '';
@@ -2465,7 +2540,7 @@ function closeTowerPanel() {
 
 // Runs every frame while open: follows the tower on screen, redraws only when something shown changed.
 function updateTowerPanel() {
-  const t = panelTower;
+  const t = panelTower!; // only called while a panel is open
   const locked = currentLevel.lockTowers && !DEV_MODE;
   const key = [t.level, state.gold, t.kills || 0, !!t.wallBoost, !!t.dormant, t.currentSide, locked, t.ink, panelInk].join('|');
   if (key !== panelKey) {
@@ -2485,7 +2560,7 @@ function updateTowerPanel() {
   towerPanelEl.style.transform = `translate(${Math.round(Math.max(12, x))}px, ${Math.round(Math.max(12, y))}px)`;
 }
 
-function renderTowerPanel(t, locked) {
+function renderTowerPanel(t: Tower, locked: boolean) {
   const d = t.def;
   const boosted = !!t.wallBoost;
   const now = towerStats(d, t.level, t, boosted);
@@ -2499,8 +2574,8 @@ function renderTowerPanel(t, locked) {
     t.dormant && 'Ruht',
     t.ink && t.level > 1 && `Tinte: ${INK_TYPES[t.ink].name}`,
   ].filter(Boolean);
-  const row = (label, a, b) => `<span>${label}</span><b>${a}</b><b class="tp-next">${b ?? ''}</b>`;
-  const fmtRate = (r) => `${r.toFixed(2).replace('.', ',')}/s`;
+  const row = (label: string, a: string | number, b?: string | null) => `<span>${label}</span><b>${a}</b><b class="tp-next">${b ?? ''}</b>`;
+  const fmtRate = (r: number) => `${r.toFixed(2).replace('.', ',')}/s`;
   const stats = d.snap
     ? row('Schnapp', now.snapDmg, next && `→ ${next.snapDmg}`)
     : row('Schaden', now.dmg, next && `→ ${next.dmg}`) +
@@ -2543,8 +2618,8 @@ function renderInkChoice() {
     const swatch = `<i class="tp-swatch" style="background:#${ink.color.toString(16).padStart(6, '0')}"></i>`;
     if (!inkUnlocked(key)) {
       const lvl = LEVELS.find((l) => l.id === ink.unlock);
-      const hint = solvedLevels.has(ink.unlock) ? `${ink.name}: im Laden kaufen` : `${ink.name}: im Laden, ab ${lvl?.name ?? ink.unlock}`;
-      return `<button type="button" class="tp-ink locked" disabled title="${hint}">${swatch}🔒 ${solvedLevels.has(ink.unlock) ? 'Laden' : lvl?.short ?? ''}</button>`;
+      const hint = solvedLevels.has(ink.unlock!) ? `${ink.name}: im Laden kaufen` : `${ink.name}: im Laden, ab ${lvl?.name ?? ink.unlock}`;
+      return `<button type="button" class="tp-ink locked" disabled title="${hint}">${swatch}🔒 ${solvedLevels.has(ink.unlock!) ? 'Laden' : lvl?.short ?? ''}</button>`;
     }
     return `<button type="button" class="tp-ink ${key === panelInk ? 'sel' : ''}" data-act="ink" data-ink="${key}" title="${ink.name}">${swatch}${ink.short}</button>`;
   }).join('');
@@ -2552,22 +2627,22 @@ function renderInkChoice() {
 }
 
 towerPanelEl.addEventListener('click', (e) => {
-  const act = e.target.closest('[data-act]')?.dataset.act;
+  const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act;
   const t = panelTower;
   if (!act || !t) return;
   if (act === 'close') closeTowerPanel();
   else if (act === 'upgrade') upgradeFromUI(t);
   else if (act === 'ink') {
-    panelInk = e.target.closest('[data-ink]').dataset.ink;
+    panelInk = (e.target as Element).closest<HTMLElement>('[data-ink]')!.dataset.ink as InkKey;
     panelKey = '';
     updateTowerPanel();
   }
   else if (act === 'rotate') rotateTower(t);
   else if (act === 'unfold') unfoldTower(t);
-  e.currentTarget.blur?.();
+  (e.currentTarget as HTMLElement).blur?.();
 });
 
-function showFoldHoverInfo(type) {
+function showFoldHoverInfo(type: FoldType) {
   infoEnemy = null;
   const f = FOLD_TOOL_DEFS[type];
   if (!f) return;
@@ -2595,8 +2670,8 @@ function showKirigamiHoverInfo() {
   hoverInfoEl.classList.remove('hidden');
 }
 
-let infoEnemy = null; // enemy whose stats the hover panel shows, refreshed live in animate()
-function showEnemyHoverInfo(e) {
+let infoEnemy: Enemy | null = null; // enemy whose stats the hover panel shows, refreshed live in animate()
+function showEnemyHoverInfo(e: Enemy) {
   infoEnemy = e;
   const name = e.isScorpion
     ? 'Origami-Skorpion (Titan)'
@@ -2646,7 +2721,7 @@ function hideHoverInfo() {
   if (!dockHoverActive) hoverInfoEl.classList.add('hidden');
 }
 
-function selectLevel(idx) {
+function selectLevel(idx: number) {
   tut.active = false;
   clearTutHighlights();
   tutCard.classList.add('hidden');
@@ -2674,40 +2749,48 @@ function renderLevelBar() {
   });
 }
 
-let toastTimer = null;
-function showToast(msg) {
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
+function showToast(msg: string) {
   toastEl.textContent = msg;
   toastEl.classList.remove('hidden');
-  clearTimeout(toastTimer);
+  clearTimeout(toastTimer!); // null is a no-op for clearTimeout
   toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2400);
 }
 
-document.querySelectorAll('.tool-btn').forEach((btn) => {
+document.querySelectorAll<HTMLButtonElement>('.tool-btn').forEach((btn) => {
   btn.addEventListener('mouseenter', () => {
     dockHoverActive = true;
-    if (btn.dataset.mode === 'tower') showTowerHoverInfo(btn.dataset.type, false);
+    if (btn.dataset.mode === 'tower') showTowerHoverInfo(btn.dataset.type as TowerKey, false);
     else if (btn.dataset.mode === 'kirigami') showKirigamiHoverInfo();
-    else showFoldHoverInfo(btn.dataset.type);
+    else showFoldHoverInfo(btn.dataset.type as FoldType);
   });
   btn.addEventListener('mouseleave', () => {
     dockHoverActive = false;
     hoverInfoEl.classList.add('hidden');
   });
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.tool-btn').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll<HTMLElement>('.tool-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
-    state.toolMode = btn.dataset.mode;
+    state.toolMode = btn.dataset.mode as ToolMode | undefined;
     state.toolType = btn.dataset.type;
-    if (state.toolMode === 'fold') {
+    if (!state.toolMode) {
+    hoverCursor.visible = false;
+    rangeRing.visible = false;
+    facingConeMesh.visible = false;
+    if (activePlacementPreview) activePlacementPreview.visible = false;
+    return;
+  }
+
+  if (state.toolMode === 'fold') {
       if (state.toolType === 'wall') advanceTutorial(1);
-      showToast(`Klicke eine Gitterlinie auf dem Papier für ${FOLD_TOOL_DEFS[state.toolType].name}!`);
+      showToast(`Klicke eine Gitterlinie auf dem Papier für ${FOLD_TOOL_DEFS[state.toolType as FoldType].name}!`);
     } else if (state.toolMode === 'kirigami') {
       showToast('Klicke ein Feld (auch mit Turm!), um ein 1×1 Kirigami-Podest auszuschneiden!');
     }
   });
 });
 
-function foldUsesLeftText(f) {
+function foldUsesLeftText(f: CustomFold) {
   const left = Math.max(0, foldMaxUses() - f.uses);
   return left === 0 ? 'reißt beim nächsten Knick' : `${left} ${left === 1 ? 'Knick' : 'Knicke'}`;
 }
@@ -2735,7 +2818,7 @@ function renderFoldsDock() {
       <span class="fold-remove" title="Falz entfernen (Undo)">×</span>
     `;
     btn.addEventListener('click', (e) => {
-      if (e.target.classList.contains('fold-remove')) {
+      if ((e.target as Element).classList.contains('fold-remove')) {
         e.stopPropagation();
         removeCustomFold(idx);
         return;
@@ -2843,7 +2926,7 @@ btnFlipView.addEventListener('click', () => { btnFlipView.blur(); toggleUndersid
 btnMute.addEventListener('click', handleToggleMute);
 btnCollection.addEventListener('click', () => { btnCollection.blur(); collection.toggle(); });
 btnReset.addEventListener('click', () => { btnReset.blur(); loadLevel(currentLevelIndex); });
-document.getElementById('btn-menu').addEventListener('click', (e) => { e.currentTarget.blur(); menu.open(); });
+byId<HTMLButtonElement>('btn-menu').addEventListener('click', (e) => { (e.currentTarget as HTMLElement).blur(); menu.open(); });
 overlayBtn.addEventListener('click', () => { overlayBtn.blur(); loadLevel(currentLevelIndex); });
 overlayNext.addEventListener('click', () => {
   overlayNext.blur();
@@ -2884,7 +2967,7 @@ function renderWaveIntel() {
       chips.push({ cls: 'dot-underside', text: `~${estUnder}× Unterseite`, title: 'Laufen unter dem Papier (180°-Flip nötig!)' });
     }
   }
-  if (w.gliderCount > 0) {
+  if (w.gliderCount! > 0) { // undefined on most waves; the comparison is false then
     chips.push({ cls: 'dot-glider', text: `${w.gliderCount}× Flieger`, title: 'Papierflieger! Klappe eine 90°-Wand in ihre Flugbahn!' });
   }
   if (w.boss) {
@@ -2902,45 +2985,45 @@ function renderWaveIntel() {
 
 function updateUI() {
   uiWave.textContent = `${Math.min(state.waveIndex + 1, currentLevel.waves.length)} / ${currentLevel.waves.length}`;
-  uiGold.textContent = DEV_MODE ? '∞' : state.gold;
-  uiLives.textContent = state.lives;
+  uiGold.textContent = DEV_MODE ? '∞' : String(state.gold);
+  uiLives.textContent = String(state.lives);
   renderFoldPrices();
   renderWaveIntel();
 }
 
 function renderFoldPrices() {
-  document.querySelectorAll('.tool-btn[data-mode="fold"]').forEach((btn) => {
-    const small = btn.querySelector('small');
-    btn.dataset.baseText ??= small.textContent;
+  document.querySelectorAll<HTMLElement>('.tool-btn[data-mode="fold"]').forEach((btn) => {
+    const small = need(btn.querySelector<HTMLElement>('small'), 'tool button without <small>');
+    btn.dataset.baseText ??= small.textContent!;
     const text = currentLevel.advancedRules
-      ? `${foldPrice(btn.dataset.type)} · ${btn.dataset.baseText.split(' · ')[1]}`
+      ? `${foldPrice(btn.dataset.type as FoldType)} · ${btn.dataset.baseText.split(' · ')[1]}`
       : btn.dataset.baseText;
     if (small.textContent !== text) small.textContent = text;
   });
 }
 
 // Seals for the level just finished, as [label, amount] rows. Replays pay 30 % so farming one puzzle does not pay off.
-function sealsForLevel(victory, firstSolve) {
+function sealsForLevel(victory: boolean, firstSolve: boolean): [string, number][] {
   if (currentLevel.advancedRules) {
     const waves = Math.min(state.waveIndex, currentLevel.waves.length);
     return waves > 0 ? [[`${waves} ${waves === 1 ? 'Welle' : 'Wellen'} überstanden`, waves * 3]] : [];
   }
   if (!victory) return [];
-  const rows = [['Gelöst', 10], [`${state.lives} Leben übrig`, state.lives * 2]];
+  const rows: [string, number][] = [['Gelöst', 10], [`${state.lives} Leben übrig`, state.lives * 2]];
   if (firstSolve) return [...rows, ['Erstes Mal', 6]];
   const total = rows.reduce((a, [, n]) => a + n, 0);
   return [['Wiederholung (30 %)', Math.max(1, Math.round(total * 0.3))]];
 }
 
-const rewardOverlay = document.getElementById('reward-overlay');
-const rewardGrid = document.getElementById('reward-grid');
-const rewardSkip = document.getElementById('reward-skip');
+const rewardOverlay = byId('reward-overlay');
+const rewardGrid = byId('reward-grid');
+const rewardSkip = byId<HTMLButtonElement>('reward-skip');
 let nextLevelPaperBonus = 0; // "Überspringen" pays out in the next level's starting paper
 
-function openRewardDraft(firstSolve) {
+function openRewardDraft(firstSolve: boolean) {
   const earned = sealsForLevel(true, firstSolve).reduce((a, [, n]) => a + n, 0);
   addSeals(earned);
-  document.getElementById('reward-seals').textContent = `+${earned} Siegel für den Laden`;
+  byId('reward-seals').textContent = `+${earned} Siegel für den Laden`;
   const cards = drawUpgradeDraft();
   const rerolled = [false, false, false];
   const nextIdx = LEVELS[currentLevelIndex + 1] ? currentLevelIndex + 1 : currentLevelIndex;
@@ -2971,7 +3054,7 @@ function openRewardDraft(firstSolve) {
   renderCards();
 
   rewardGrid.onclick = (e) => {
-    const rerollIdx = e.target.closest('[data-reroll]')?.dataset.reroll;
+    const rerollIdx = (e.target as Element).closest<HTMLElement>('[data-reroll]')?.dataset.reroll;
     if (rerollIdx != null) {
       const idx = Number(rerollIdx);
       if (!rerolled[idx]) {
@@ -2981,7 +3064,7 @@ function openRewardDraft(firstSolve) {
       }
       return;
     }
-    const cardIdx = e.target.closest('[data-card]')?.dataset.card;
+    const cardIdx = (e.target as Element).closest<HTMLElement>('[data-card]')?.dataset.card;
     if (cardIdx == null) return;
     const card = cards[Number(cardIdx)];
     applyUpgradeCard(card);
@@ -2996,10 +3079,10 @@ function openRewardDraft(firstSolve) {
     showToast(`+${UPGRADE_CONFIG.skipPaperBonus} Papier in diesem Level.`);
   };
   rewardOverlay.classList.remove('hidden');
-  rewardOverlay.querySelector('.reward-card').focus({ preventScroll: true });
+  need(rewardOverlay.querySelector<HTMLElement>('.reward-card'), '.reward-card missing').focus({ preventScroll: true });
 }
 
-function showEndScreen(victory) {
+function showEndScreen(victory: boolean) {
   if (victory && tut.active && tut.step === 3) {
     solvedLevels.add(currentLevel.id);
     saveProgress();
@@ -3029,7 +3112,7 @@ function showEndScreen(victory) {
   overlay.classList.remove('hidden');
 }
 
-function loadLevel(idx) {
+function loadLevel(idx: number) {
   closeTowerPanel();
   resetBoardFlip();
   currentLevelIndex = idx;
@@ -3115,19 +3198,19 @@ function loadLevel(idx) {
   btnWave.textContent = 'Welle starten';
   overlay.classList.add('hidden');
 
-  currentLevel.starterTowers.forEach((st) => placeTower(st.col, st.row, st.type, true));
+  currentLevel.starterTowers.forEach((st) => placeTower(st.col, st.row, st.type as TowerKey, true));
 
   // Grey out dock tools this puzzle does not offer (see level.allow).
-  document.querySelectorAll('.tool-btn').forEach((btn) => {
+  document.querySelectorAll<HTMLButtonElement>('.tool-btn').forEach((btn) => {
     const { mode, type } = btn.dataset;
     const list = currentLevel.allow?.[mode === 'tower' ? 'towers' : mode === 'fold' ? 'folds' : 'kirigami'];
-    const matches = (entry) => (mode === 'tower' ? entry === type : mode === 'kirigami' || entry.startsWith(`${type} `));
+    const matches = (entry: string) => (mode === 'tower' ? entry === type : mode === 'kirigami' || entry.startsWith(`${type} `));
     btn.disabled = !DEV_MODE && !!list && !list.some(matches);
   });
-  const selectTool = (btn) => {
-    document.querySelectorAll('.tool-btn').forEach((b) => b.classList.remove('active'));
+  const selectTool = (btn: HTMLElement) => {
+    document.querySelectorAll<HTMLElement>('.tool-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
-    state.toolMode = btn.dataset.mode;
+    state.toolMode = btn.dataset.mode as ToolMode | undefined;
     state.toolType = btn.dataset.type;
   };
 
@@ -3141,14 +3224,14 @@ function loadLevel(idx) {
           : currentLevel.id === 'puzzle-6'
             ? 'kirigami'
             : 'wall';
-    const targetBtn = document.querySelector(
+    const targetBtn = document.querySelector<HTMLElement>(
       defaultFold === 'kirigami' ? '.tool-btn[data-mode="kirigami"]' : `.tool-btn[data-type="${defaultFold}"]`
     );
     if (targetBtn) selectTool(targetBtn);
   }
-  const activeBtn = document.querySelector('.tool-btn.active');
+  const activeBtn = document.querySelector<HTMLButtonElement>('.tool-btn.active');
   if (activeBtn?.disabled || activeBtn?.hidden) {
-    const firstEnabled = document.querySelector('.tool-btn:not(:disabled):not([hidden])');
+    const firstEnabled = document.querySelector<HTMLElement>('.tool-btn:not(:disabled):not([hidden])');
     if (firstEnabled) selectTool(firstEnabled);
   }
 
@@ -3698,7 +3781,7 @@ function animate() {
     t.dormant = !siteOk;
 
     if (t.def.snap) {
-      const carrier = carrierFold(t.x, t.z, t.def.onFold, 0);
+      const carrier = carrierFold(t.x, t.z, t.def.onFold!, 0);
       const open = !!carrier && carrier.progress >= 0.5;
       if (t.snapFold !== carrier) {
         t.snapFold = carrier;
@@ -3929,9 +4012,9 @@ const collection = createCollection({
 
 // Board skin from the shop's paper shelf: swaps the photographed paper under the road and grid of the top side.
 let paperToken = 0;
-function applyBoardPaper(item) {
+function applyBoardPaper(item: ShopItem) {
   const token = ++paperToken;
-  const rebuild = (image) => {
+  const rebuild = (image: HTMLImageElement | null) => {
     if (token !== paperToken) return; // a later pick won the race
     setBoardPaperImage(image);
     if (boardTopTex) boardTopTex.dispose();
@@ -3973,6 +4056,15 @@ const menu = createMenu({
     const next = LEVELS.findIndex((l) => !solvedLevels.has(l.id));
     selectLevel(next === -1 ? currentLevelIndex : next);
   },
+  onNewGame: () => {
+    solvedLevels.clear();
+    saveProgress();
+    resetShop();
+    resetRunUpgrades();
+    applyBoardPaper(activePaper());
+    renderLevelBar();
+    selectLevel(0);
+  },
   onLevel: selectLevel,
   onTutorial: startTutorial,
   onCollection: () => collection.open(),
@@ -3997,6 +4089,6 @@ const menu = createMenu({
 
 if (readStored('crease_speed') === '2') toggleSpeed();
 loadLevel(0);
-// DEV_MODE and the puzzle search (scripts/search_puzzles.mjs) skip the menu; its pause would freeze the search.
+// DEV_MODE and the puzzle search (scripts/search_puzzles.ts) skip the menu; its pause would freeze the search.
 if (!DEV_MODE && !window.__skipMenu) menu.open();
 animate();

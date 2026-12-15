@@ -1,10 +1,32 @@
-import { readStored, writeStored, readStoredList } from './storage.js';
-import { INK_TYPES } from './gameDefs.js';
+import { readStored, writeStored, readStoredList } from './storage.ts';
+import { INK_TYPES } from './gameDefs.ts';
+import { byId, need } from './dom.ts';
+
+export type ShopItem = {
+  id: string;
+  shelf: string;
+  name: string;
+  desc: string;
+  price: number;
+  color?: number;
+  requires?: string | null;
+  texture?: string;
+};
+export type ShopAction = { label: string; primary?: boolean; onClick: () => void };
+export type ShopOpenOptions = { subtitle?: string; earned?: [string, number][]; buttons?: ShopAction[] };
+export type ShopOptions = {
+  isSolved: (id: string) => boolean;
+  levelLabel: (id: string) => string;
+  onBuy: (item: ShopItem) => void;
+  onEquip: (item: ShopItem) => void;
+  onClose: () => void;
+};
+
 
 // Origami-Laden: Siegel (persistent currency) buy permanent unlocks. Every item is bought once and kept.
 // shelf 'ink': inks for the brush (needs the puzzle in `requires` solved first)
 // shelf 'workshop': free-play-only bonuses; shelf 'folds': folding upgrades that apply everywhere.
-const inkItem = (key, price) => ({
+const inkItem = (key: keyof typeof INK_TYPES, price: number): ShopItem => ({
   id: `ink-${key}`,
   shelf: 'ink',
   name: INK_TYPES[key].name,
@@ -14,7 +36,7 @@ const inkItem = (key, price) => ({
   price,
 });
 
-export const SHOP_ITEMS = [
+export const SHOP_ITEMS: ShopItem[] = [
   inkItem('red', 25),
   inkItem('turquoise', 40),
   inkItem('gold', 50),
@@ -33,7 +55,7 @@ export const SHOP_ITEMS = [
 
 const TEXTURE_BASE = `${(import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/')}textures/`;
 
-const SHELVES = [
+const SHELVES: [string, string][] = [
   ['ink', 'Tinten für den Pinsel'],
   ['folds', 'Falten · gilt überall'],
   ['workshop', 'Werkstatt · gilt nur im freien Spiel'],
@@ -44,20 +66,20 @@ let seals = Math.max(0, Math.floor(Number(readStored('crease_seals')) || 0));
 const owned = new Set(readStoredList('crease_owned'));
 
 export const getSeals = () => seals;
-export const owns = (id) => owned.has(id) || SHOP_ITEMS.find((i) => i.id === id)?.price === 0;
+export const owns = (id: string) => owned.has(id) || SHOP_ITEMS.find((i) => i.id === id)?.price === 0;
 
 // The board skin in use (an item of the 'paper' shelf); falls back to washi if the saved one is not owned.
-export function activePaper() {
+export function activePaper(): ShopItem {
   const id = readStored('crease_paper');
-  return SHOP_ITEMS.find((i) => i.id === id && i.shelf === 'paper' && owns(i.id)) ?? SHOP_ITEMS.find((i) => i.id === 'paper-washi');
+  return SHOP_ITEMS.find((i) => i.id === id && i.shelf === 'paper' && owns(i.id)) ?? SHOP_ITEMS.find((i) => i.id === 'paper-washi')!;
 }
 
-export function addSeals(n) {
+export function addSeals(n: number) {
   seals += n;
   writeStored('crease_seals', String(seals));
 }
 
-function buy(item) {
+function buy(item: ShopItem) {
   if (owns(item.id) || seals < item.price) return false;
   addSeals(-item.price);
   owned.add(item.id);
@@ -73,21 +95,21 @@ export function resetShop() {
   writeStored('crease_paper', '');
 }
 
-export function createShop({ isSolved, levelLabel, onBuy, onEquip, onClose }) {
-  const overlay = document.getElementById('shop-overlay');
-  const card = overlay.querySelector('.shop-card');
-  const subEl = document.getElementById('shop-sub');
-  const sealsEl = document.getElementById('shop-seals');
-  const earnedEl = document.getElementById('shop-earned');
-  const breakdownEl = document.getElementById('shop-breakdown');
-  const shelvesEl = document.getElementById('shop-shelves');
-  const actionsEl = document.getElementById('shop-actions');
+export function createShop({ isSolved, levelLabel, onBuy, onEquip, onClose }: ShopOptions) {
+  const overlay = byId('shop-overlay');
+  const card = need(overlay.querySelector<HTMLElement>('.shop-card'), '.shop-card missing from index.html');
+  const subEl = byId('shop-sub');
+  const sealsEl = byId('shop-seals');
+  const earnedEl = byId('shop-earned');
+  const breakdownEl = byId('shop-breakdown');
+  const shelvesEl = byId('shop-shelves');
+  const actionsEl = byId('shop-actions');
   let opened = false;
-  let actions = [];
+  let actions: ShopAction[] = [];
 
-  const behind = () => [...document.body.children].filter((el) => el !== overlay);
+  const behind = () => ([...document.body.children] as HTMLElement[]).filter((el) => el !== overlay);
 
-  function renderItem(item) {
+  function renderItem(item: ShopItem) {
     const swatch = item.texture
       ? `<i class="shop-swatch shop-swatch-paper" style="background-image:url(${TEXTURE_BASE}${item.texture})"></i>`
       : item.color != null ? `<i class="shop-swatch" style="background:#${item.color.toString(16).padStart(6, '0')}"></i>` : '';
@@ -111,7 +133,7 @@ export function createShop({ isSolved, levelLabel, onBuy, onEquip, onClose }) {
   }
 
   // earned: [[label, amount], ...] shown as the seal breakdown of the level just played (empty when opened from the menu).
-  function open({ subtitle = '', earned = [], buttons = [] } = {}) {
+  function open({ subtitle = '', earned = [], buttons = [] }: ShopOpenOptions = {}) {
     overlay.classList.remove('hidden');
     overlay.inert = false; // the main menu marks every other overlay inert, the shop included
     for (const el of behind()) el.inert = true;
@@ -137,21 +159,21 @@ export function createShop({ isSolved, levelLabel, onBuy, onEquip, onClose }) {
   }
 
   overlay.addEventListener('click', (e) => {
-    const equipId = e.target.closest('[data-equip]')?.dataset.equip;
+    const equipId = (e.target as Element).closest<HTMLElement>('[data-equip]')?.dataset.equip;
     if (equipId) {
       writeStored('crease_paper', equipId);
       onEquip(activePaper());
       render();
       return;
     }
-    const buyId = e.target.closest('[data-buy]')?.dataset.buy;
+    const buyId = (e.target as Element).closest<HTMLElement>('[data-buy]')?.dataset.buy;
     if (buyId) {
       const item = SHOP_ITEMS.find((i) => i.id === buyId);
-      if (buy(item)) onBuy(item);
+      if (item && buy(item)) onBuy(item);
       render();
       return;
     }
-    const idx = e.target.closest('[data-action]')?.dataset.action;
+    const idx = (e.target as Element).closest<HTMLElement>('[data-action]')?.dataset.action;
     if (idx != null) {
       const action = actions[Number(idx)];
       close();

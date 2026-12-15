@@ -1,28 +1,37 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { createInkBrushVariant } from './inkBrushVariants.js';
+import { createInkBrushVariant } from './inkBrushVariants.ts';
+import type { InkColor } from './inkBrushVariants.ts';
+
+// The shared paper materials of createPaperMaterials (paperMaterials.ts), as the model builders use them.
+export type PaperMats = Record<
+  'whitePaper' | 'creamPaper' | 'terracotta' | 'slateBlue' | 'ochre' | 'ochreDark' | 'beetleCharcoal' | 'beetleHighlight' | 'inkDark' | 'goldFoil' | 'vellum',
+  THREE.MeshStandardMaterial
+> & { creaseLine: THREE.LineBasicMaterial; contactShadow: THREE.MeshBasicMaterial };
+export type EnemyLeg = { pivot: THREE.Group; side: number; phase: number };
 
 const SHARED_SHADOW_GEO = new THREE.CircleGeometry(1, 20);
 SHARED_SHADOW_GEO.rotateX(-Math.PI / 2);
 SHARED_SHADOW_GEO.userData.shared = true;
 
 const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // models are meshopt-compressed (gltf-transform)
-const glbCache = new Map();
+const glbCache = new Map<string, Promise<THREE.Group | null>>();
 const MODEL_ROOT = `${(import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/')}models/`;
 const TOWER_MODEL_BASE = `${MODEL_ROOT}towers/`;
 const ENEMY_MODEL_BASE = `${MODEL_ROOT}enemies/`;
 const LANDMARK_MODEL_BASE = `${MODEL_ROOT}landmarks/`;
 
-function loadGlbByUrl(cacheKey, url) {
-  if (glbCache.has(cacheKey)) return glbCache.get(cacheKey);
-  const promise = new Promise((resolve) => {
+function loadGlbByUrl(cacheKey: string, url: string): Promise<THREE.Group | null> {
+  const cached = glbCache.get(cacheKey);
+  if (cached) return cached;
+  const promise = new Promise<THREE.Group | null>((resolve) => {
     gltfLoader.load(
       url,
       (gltf) => {
         const root = gltf.scene || new THREE.Group();
         root.traverse((child) => {
-          if (child.isMesh) {
+          if (child instanceof THREE.Mesh) {
             child.castShadow = true;
             child.receiveShadow = true;
             if (child.geometry) child.geometry.userData.shared = true;
@@ -41,15 +50,15 @@ function loadGlbByUrl(cacheKey, url) {
   return promise;
 }
 
-function loadTowerGlbTemplate(name) {
+function loadTowerGlbTemplate(name: string) {
   return loadGlbByUrl(`tower:${name}`, `${TOWER_MODEL_BASE}${name}.glb`);
 }
 
-function loadEnemyGlbTemplate(name) {
+function loadEnemyGlbTemplate(name: string) {
   return loadGlbByUrl(`enemy:${name}`, `${ENEMY_MODEL_BASE}${name}.glb`);
 }
 
-function loadLandmarkGlbTemplate(name) {
+function loadLandmarkGlbTemplate(name: string) {
   return loadGlbByUrl(`landmark:${name}`, `${LANDMARK_MODEL_BASE}${name}.glb`);
 }
 
@@ -67,7 +76,8 @@ function loadLandmarkGlbTemplate(name) {
  * Crease's 360° warm studio softbox lighting (tactile cotton sheen for Washi
  * paper, gleaming Kinpaku gold leaf, brushed steel, glowing prism crystal, wet ink).
  */
-function enhanceOrigamiGlbMaterial(src, nodeName = '') {
+function enhanceOrigamiGlbMaterial(srcMat: THREE.Material | undefined, nodeName = '') {
+  const src = srcMat as THREE.MeshStandardMaterial | undefined; // GLB materials are standard materials
   const matName = src?.name || '';
   const tag = `${nodeName} ${matName}`;
   const m = new THREE.MeshPhysicalMaterial({
@@ -142,7 +152,16 @@ function enhanceOrigamiGlbMaterial(src, nodeName = '') {
  * finished procedural tower group, hiding the procedural fallback once ready.
  */
 // model: a GLB name under public/models/towers/, or a promise of a ready object used as is (own materials, no clone).
-function upgradeTowerWithGlb(group, model, opts = {}) {
+type GlbFitOptions = {
+  targetFootprint?: number;
+  targetHeight?: number | null;
+  groundFilter?: RegExp | null;
+  rotating?: boolean;
+  yOffset?: number;
+  rotY?: number;
+};
+
+function upgradeTowerWithGlb(group: THREE.Group, model: string | Promise<THREE.Object3D | null>, opts: GlbFitOptions = {}) {
   const {
     targetFootprint = 1.38,
     targetHeight = null,
@@ -163,7 +182,7 @@ function upgradeTowerWithGlb(group, model, opts = {}) {
       if (/plinth/i.test(child.name || '')) {
         child.visible = false;
       }
-      if (child.isMesh && child.material) {
+      if (child instanceof THREE.Mesh && child.material) {
         const src = Array.isArray(child.material) ? child.material[0] : child.material;
         child.material = enhanceOrigamiGlbMaterial(src, child.name);
       }
@@ -173,7 +192,7 @@ function upgradeTowerWithGlb(group, model, opts = {}) {
     const groundBox = new THREE.Box3();
     clone.updateMatrixWorld(true); // quantized GLBs carry their scale on parent nodes; expandByObject only refreshes the child itself
     clone.traverse((child) => {
-      if (child.isMesh && child.visible) {
+      if (child instanceof THREE.Mesh && child.visible) {
         box.expandByObject(child);
         if (groundFilter && groundFilter.test(child.name || '')) {
           groundBox.expandByObject(child);
@@ -212,7 +231,7 @@ function upgradeTowerWithGlb(group, model, opts = {}) {
  * Attaches a normalized enemy GLB from public/models/enemies/<name>.glb onto
  * an enemy's bodyGroup (keeping HP bars, contact shadow, and walk bobbing intact).
  */
-function upgradeEnemyWithGlb(group, bodyContainer, modelName, opts = {}) {
+function upgradeEnemyWithGlb(group: THREE.Group, bodyContainer: THREE.Object3D, modelName: string, opts: GlbFitOptions = {}) {
   const { targetFootprint = 1.35, yOffset = 0.0, rotY = 0.0 } = opts;
   const fallbackChildren = [...bodyContainer.children];
 
@@ -220,7 +239,7 @@ function upgradeEnemyWithGlb(group, bodyContainer, modelName, opts = {}) {
     if (!template) return;
     const clone = template.clone(true);
     clone.traverse((child) => {
-      if (child.isMesh && child.material) {
+      if (child instanceof THREE.Mesh && child.material) {
         const src = Array.isArray(child.material) ? child.material[0] : child.material;
         child.material = enhanceOrigamiGlbMaterial(src, child.name);
       }
@@ -252,9 +271,9 @@ function upgradeEnemyWithGlb(group, bodyContainer, modelName, opts = {}) {
   return group;
 }
 
-function enableShadows(obj) {
+function enableShadows(obj: THREE.Object3D) {
   obj.traverse((child) => {
-    if (child.isMesh) {
+    if (child instanceof THREE.Mesh) {
       child.castShadow = true;
       child.receiveShadow = true;
     }
@@ -266,12 +285,12 @@ function enableShadows(obj) {
  * Adds crisp origami fold-crease edge lines to all meshes in a group and
  * a soft grounded contact shadow disc underneath.
  */
-function finishOrigamiTower(group, mats, shadowRadius = 0.8) {
+function finishOrigamiTower(group: THREE.Group, mats: PaperMats, shadowRadius = 0.8) {
   enableShadows(group);
   if (mats.creaseLine) {
-    const meshes = [];
+    const meshes: THREE.Mesh[] = [];
     group.traverse((child) => {
-      if (child.isMesh && !child.userData.noCrease) {
+      if (child instanceof THREE.Mesh && !child.userData.noCrease) {
         meshes.push(child);
       }
     });
@@ -298,7 +317,7 @@ function finishOrigamiTower(group, mats, shadowRadius = 0.8) {
 /**
  * Helper to create a flared origami pagoda eave tier with upturned corners & gold trim.
  */
-function createPagodaEave(width, height, mats, withGoldTrim = true) {
+function createPagodaEave(width: number, height: number, mats: PaperMats, withGoldTrim = true) {
   const tier = new THREE.Group();
   const roof = new THREE.Mesh(
     new THREE.ConeGeometry(width * 0.78, height, 4),
@@ -337,7 +356,7 @@ function createPagodaEave(width, height, mats, withGoldTrim = true) {
 /**
  * 1. White Stepped Origami Pagoda Watchtower — matches watchtower.jpg concept art!
  */
-export function createWatchtowerMesh(mats) {
+export function createWatchtowerMesh(mats: PaperMats) {
   const group = new THREE.Group();
 
   // Tier 1: Base walls + recessed cream inner core + corner pillars + flared eave
@@ -413,7 +432,7 @@ export function createWatchtowerMesh(mats) {
 /**
  * 2. Slate-Blue Origami Crane Sniper — stepped origami pedestal + pleated wings + cream beak!
  */
-export function createCraneMesh(mats) {
+export function createCraneMesh(mats: PaperMats) {
   const group = new THREE.Group();
 
   // Stepped origami base pedestal (matches crane.jpg!)
@@ -447,7 +466,7 @@ export function createCraneMesh(mats) {
   head.add(innerChest);
 
   // Multi-faceted pleated origami wings (3 hinged triangular pleats per wing!)
-  const makeTri = (pts) => {
+  const makeTri = (pts: number[]) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
     g.computeVertexNormals();
@@ -502,7 +521,7 @@ export function createCraneMesh(mats) {
 /**
  * 3. Ochre Hand-Folded Origami Lotus/Masu Mortar — matches mortar.jpg concept art!
  */
-export function createMortarMesh(mats) {
+export function createMortarMesh(mats: PaperMats) {
   const group = new THREE.Group();
   const cupGroup = new THREE.Group();
 
@@ -579,7 +598,7 @@ export function createMortarMesh(mats) {
 /**
  * 4. Origami Prism Laser Tower — glowing teal crystal inside a razor-sharp white kirigami lotus cage!
  */
-export function createPrismMesh(mats) {
+export function createPrismMesh(mats: PaperMats) {
   const group = new THREE.Group();
 
   // Faceted white origami square-pyramid base
@@ -665,7 +684,7 @@ export function createPrismMesh(mats) {
 /**
  * 5. Origami Calligraphy Ink Brush Tower — folded hexagonal Washi basin + glossy indigo ink + gold ferrule!
  */
-export function createInkTowerMesh(mats) {
+export function createInkTowerMesh(mats: PaperMats) {
   const group = new THREE.Group();
 
   // Folded hexagonal Washi inkwell basin
@@ -726,9 +745,9 @@ export function createInkTowerMesh(mats) {
   group.userData.head = head;
   group.userData.muzzleY = 1.45;
   // Modular brush (base + tip + inkwell); the tip and ink follow the ink chosen at the Lv 2 upgrade.
-  let brush = null;
-  let wantedInk = 'indigo';
-  group.userData.setInk = (key) => {
+  let brush: Awaited<ReturnType<typeof createInkBrushVariant>> | null = null;
+  let wantedInk: InkColor = 'indigo';
+  group.userData.setInk = (key: InkColor) => {
     wantedInk = key;
     brush?.setColors(key).catch(() => {});
   };
@@ -748,7 +767,7 @@ export function createInkTowerMesh(mats) {
 /**
  * 6. Terracotta Mountain-Fold Ridge Warden — tall pleated terracotta prism + ochre dorsal crest + lance nose!
  */
-export function createRidgeMesh(mats) {
+export function createRidgeMesh(mats: PaperMats) {
   const group = new THREE.Group();
 
   // Crisp white folded square base
@@ -809,7 +828,7 @@ export function createRidgeMesh(mats) {
 /**
  * 7. Paper Fortune-Teller ("Klappmaul") — alternating terracotta & ochre origami jaws!
  */
-export function createSnapperMesh(mats) {
+export function createSnapperMesh(mats: PaperMats) {
   const group = new THREE.Group();
 
   // Folded cream square base frame
@@ -851,7 +870,7 @@ export function createSnapperMesh(mats) {
 /**
  * 8. Slate-Blue Paper Stapler ("Tacker") — folded base plate + slate body + hinged ochre arm + silver staple!
  */
-export function createStaplerMesh(mats) {
+export function createStaplerMesh(mats: PaperMats) {
   const group = new THREE.Group();
 
   // Folded white square origami base plate
@@ -910,7 +929,7 @@ export function createStaplerMesh(mats) {
 /**
  * Folded Indigo Origami Torii Gate — road start landmark.
  */
-export function createStartToriiMesh(mats) {
+export function createStartToriiMesh(mats: PaperMats) {
   const group = new THREE.Group();
 
   const pillarGeo = new THREE.BoxGeometry(0.13, 1.02, 0.13);
@@ -951,7 +970,7 @@ export function createStartToriiMesh(mats) {
     if (!template) return;
     const clone = template.clone(true);
     clone.traverse((child) => {
-      if (child.isMesh && child.material) {
+      if (child instanceof THREE.Mesh && child.material) {
         const src = Array.isArray(child.material) ? child.material[0] : child.material;
         child.material = enhanceOrigamiGlbMaterial(src, child.name);
       }
@@ -973,7 +992,7 @@ export function createStartToriiMesh(mats) {
 /**
  * Folded Terracotta Origami Lotus — road goal landmark.
  */
-export function createGoalLotusMesh(mats) {
+export function createGoalLotusMesh(mats: PaperMats) {
   const group = new THREE.Group();
 
   const outerPetalGeo = new THREE.ConeGeometry(0.24, 0.52, 3);
@@ -1013,7 +1032,7 @@ export function createGoalLotusMesh(mats) {
     if (!template) return;
     const clone = template.clone(true);
     clone.traverse((child) => {
-      if (child.isMesh && child.material) {
+      if (child instanceof THREE.Mesh && child.material) {
         const src = Array.isArray(child.material) ? child.material[0] : child.material;
         child.material = enhanceOrigamiGlbMaterial(src, child.name);
       }
@@ -1035,7 +1054,7 @@ export function createGoalLotusMesh(mats) {
 /**
  * Stealth Folded Paper-Airplane Glider Enemy — twin-tail delta wing with white keel (matches glider.jpg!).
  */
-export function createGliderMesh(mats) {
+export function createGliderMesh(mats: PaperMats) {
   const group = new THREE.Group();
 
   const wingMat = mats.beetleCharcoal.clone();
@@ -1043,7 +1062,7 @@ export function createGliderMesh(mats) {
   const keelMat = mats.whitePaper.clone();
   keelMat.side = THREE.DoubleSide;
 
-  const makeTri = (pts) => {
+  const makeTri = (pts: number[]) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
     g.computeVertexNormals();
@@ -1118,7 +1137,7 @@ export function createGliderMesh(mats) {
 /**
  * Helper to create a 2-segment articulated origami insect leg (femur + angled tibia).
  */
-function createArticulatedLeg(side, scale, mat) {
+function createArticulatedLeg(side: number, scale: number, mat: THREE.Material) {
   const pivot = new THREE.Group();
   const femur = new THREE.Mesh(new THREE.BoxGeometry(0.24 * scale, 0.065 * scale, 0.075 * scale), mat);
   femur.position.set(side * 0.11 * scale, 0.03 * scale, 0);
@@ -1136,7 +1155,7 @@ function createArticulatedLeg(side, scale, mat) {
 /**
  * Giant Folded Origami Scorpion Titan Boss — overlapping terracotta armor plates + arched 6-segment tail + pincers!
  */
-export function createScorpionBossMesh(mats) {
+export function createScorpionBossMesh(mats: PaperMats) {
   const group = new THREE.Group();
   const bodyGroup = new THREE.Group();
   group.add(bodyGroup);
@@ -1187,7 +1206,7 @@ export function createScorpionBossMesh(mats) {
   bodyGroup.add(tailGroup);
 
   // Twin oversized Origami Pincer Claws facing +Z
-  const pincers = [];
+  const pincers: { arm: THREE.Group; side: number }[] = [];
   [-1, 1].forEach((side) => {
     const arm = new THREE.Group();
     arm.position.set(side * 0.42, 0.30, 0.54);
@@ -1220,7 +1239,7 @@ export function createScorpionBossMesh(mats) {
   });
 
   // 8 Articulated Charcoal Origami Legs
-  const legs = [];
+  const legs: EnemyLeg[] = [];
   [-0.40, -0.14, 0.12, 0.36].forEach((lz, idx) => {
     [-1, 1].forEach((side) => {
       const pivot = createArticulatedLeg(side, 2.2, mats.beetleCharcoal);
@@ -1266,7 +1285,7 @@ export function createScorpionBossMesh(mats) {
  * Hand-Folded Origami Beetle (Standard Rhinoceros, Underside Ghost, or Stag-Mandible Chewer!)
  * Matches beetle_standard.jpg, beetle_underside.jpg, and beetle_chewer.jpg!
  */
-export function createBeetleMesh(mats, isBoss = false, isUnderside = false, isChewer = false) {
+export function createBeetleMesh(mats: PaperMats, isBoss = false, isUnderside = false, isChewer = false) {
   const group = new THREE.Group();
   const s = isBoss ? 1.85 : isChewer ? 1.46 : 1.34;
 
@@ -1362,7 +1381,7 @@ export function createBeetleMesh(mats, isBoss = false, isUnderside = false, isCh
   }
 
   // 6 Articulated 2-segment origami legs
-  const legs = [];
+  const legs: EnemyLeg[] = [];
   const zOffsets = [-0.24, 0.0, 0.22];
   zOffsets.forEach((lz, idx) => {
     [-1, 1].forEach((side) => {

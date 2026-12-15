@@ -4,7 +4,41 @@ import * as THREE from 'three';
  * 8 hand-crafted, simulation-verified Puzzle Levels where folding is strictly
  * required to win (0 lives without the right fold!), plus 8-wave Free Play.
  */
-export const LEVELS = [
+export type Wave = {
+  count: number;
+  hp: number;
+  speed: number;
+  interval: number;
+  boss: boolean;
+  bossFirst?: boolean;
+  undersideChance?: number;
+  chewerChance?: number;
+  gliderCount?: number;
+  scorpionBoss?: boolean;
+};
+
+export type Level = {
+  id: string;
+  short: string;
+  name: string;
+  goal: string;
+  startGold: number;
+  lives: number;
+  lockTowers: boolean;
+  /** Offered moves; a missing list means everything of that kind is allowed. */
+  allow?: { towers?: string[]; folds?: string[]; kirigami?: string[] };
+  roadPoints: THREE.Vector2[];
+  roadTiles: Set<string>;
+  starterTowers: { col: number; row: number; type: string }[];
+  waves: Wave[];
+  advancedRules?: boolean;
+  hasUnfoldingWings?: boolean;
+  isRoguelike?: boolean;
+  autoUnfoldWings?: boolean;
+  vellumNearRoad?: boolean;
+};
+
+export const LEVELS: Level[] = [
   {
     id: 'puzzle-1',
     short: 'P1',

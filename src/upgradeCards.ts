@@ -3,6 +3,8 @@
 // Alle Zahlenwerte für die 12 Level-Belohnungskarten an einem Ort anpassbar.
 // =============================================================================
 
+import type { InkColor } from './inkBrushVariants.ts';
+
 const BASE = (import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/');
 
 export const UPGRADE_CONFIG = {
@@ -32,7 +34,20 @@ export const CARD_TAGS = {
  * Alle 12 Upgrade-Karten.
  * Tipp fürs Balancing: Einfach die Zahlen in `values` und den Text in `desc` anpassen!
  */
-export const UPGRADE_CARDS = [
+export type CardCategory = 'falz' | 'tinte' | 'gold';
+
+export interface UpgradeCard {
+  id: string;
+  category: CardCategory;
+  name: string;
+  desc: string;
+  icon: string;
+  values: Record<string, number>;
+  inkColor?: InkColor;
+  iconFilter?: string;
+}
+
+export const UPGRADE_CARDS: UpgradeCard[] = [
   // ── FALZ-MODIFIER (Indigo) ─────────────────────────────────────────────────
   {
     id: 'falz-scharfe-kante',
@@ -179,15 +194,15 @@ export const UPGRADE_CARDS = [
 ];
 
 // ── Laufzeit-Status (aktive Upgrades im aktuellen Run) ──────────────────────
-const activeUpgradeIds = new Set();
-let activeInkColor = 'indigo';
+const activeUpgradeIds = new Set<string>();
+let activeInkColor: InkColor = 'indigo';
 
 export function resetRunUpgrades() {
   activeUpgradeIds.clear();
   activeInkColor = 'indigo';
 }
 
-export function applyUpgradeCard(card) {
+export function applyUpgradeCard(card: UpgradeCard | null | undefined): void {
   if (!card) return;
   activeUpgradeIds.add(card.id);
   if (card.inkColor) {
@@ -195,7 +210,7 @@ export function applyUpgradeCard(card) {
   }
 }
 
-export function hasUpgrade(id) {
+export function hasUpgrade(id: string): boolean {
   return activeUpgradeIds.has(id);
 }
 
@@ -207,17 +222,17 @@ export function getActiveInkColor() {
   return activeInkColor;
 }
 
-export function getUpgradeCard(id) {
+export function getUpgradeCard(id: string): UpgradeCard | null {
   return UPGRADE_CARDS.find((c) => c.id === id) || null;
 }
 
-export function getUpgradeValue(id, key, fallback) {
+export function getUpgradeValue<T>(id: string, key: string, fallback: T): number | T {
   if (!activeUpgradeIds.has(id)) return fallback;
   const card = getUpgradeCard(id);
   return card?.values?.[key] ?? fallback;
 }
 
-function pickRandom(pool) {
+function pickRandom<T>(pool: T[]): T | null {
   if (!pool.length) return null;
   return pool[Math.floor(Math.random() * pool.length)];
 }
@@ -226,11 +241,11 @@ function pickRandom(pool) {
  * Zieht 3 verschiedene Karten für das Level-Abschluss-Popup:
  * Slot 0: bevorzugt Tinte, Slot 1: bevorzugt Gold-Siegel (oder Fallback), Slot 2: bevorzugt Falz.
  */
-export function drawUpgradeDraft() {
+export function drawUpgradeDraft(): UpgradeCard[] {
   const unowned = UPGRADE_CARDS.filter((c) => !activeUpgradeIds.has(c.id));
   const source = unowned.length >= 3 ? unowned : UPGRADE_CARDS;
-  const chosen = [];
-  const take = (predicate) => {
+  const chosen: UpgradeCard[] = [];
+  const take = (predicate: (c: UpgradeCard) => boolean) => {
     const pool = source.filter((c) => !chosen.includes(c) && predicate(c));
     const pick = pickRandom(pool) || pickRandom(source.filter((c) => !chosen.includes(c)));
     if (pick) chosen.push(pick);
@@ -246,8 +261,9 @@ export function drawUpgradeDraft() {
 
   while (chosen.length < 3) {
     const rest = UPGRADE_CARDS.filter((c) => !chosen.includes(c));
-    if (!rest.length) break;
-    chosen.push(pickRandom(rest));
+    const pick = pickRandom(rest);
+    if (!pick) break;
+    chosen.push(pick);
   }
   return chosen;
 }
@@ -255,7 +271,7 @@ export function drawUpgradeDraft() {
 /**
  * Würfelt genau einen Karten-Slot neu (schließt die aktuell sichtbaren 3 Karten aus).
  */
-export function rerollUpgradeSlot(currentCards, slotIndex) {
+export function rerollUpgradeSlot(currentCards: UpgradeCard[], slotIndex: number) {
   const excludedIds = new Set(currentCards.map((c) => c.id));
   const currentCat = currentCards[slotIndex]?.category;
   const unowned = UPGRADE_CARDS.filter((c) => !activeUpgradeIds.has(c.id) && !excludedIds.has(c.id));

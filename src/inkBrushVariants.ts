@@ -1,21 +1,24 @@
-import { Group } from 'three';
+import { Group, Mesh } from 'three';
+import type { Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
-export const INK_COLORS = Object.freeze(['indigo', 'red', 'gold', 'turquoise', 'ember']);
+export const INK_COLORS = Object.freeze(['indigo', 'red', 'gold', 'turquoise', 'ember'] as const);
+export type InkColor = (typeof INK_COLORS)[number];
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // models are meshopt-compressed (gltf-transform)
-const cache = new Map();
+const cache = new Map<string, Promise<Group>>();
 const PARTS_BASE = `${(import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/')}models/towers/ink-parts/`;
 
-function load(part) {
-  if (!cache.has(part)) {
+function load(part: string): Promise<Group> {
+  let pending = cache.get(part);
+  if (!pending) {
     const url = `${PARTS_BASE}${part}.glb`;
-    const pending = loader
+    pending = loader
       .loadAsync(url)
       .then((gltf) => {
         gltf.scene.traverse((child) => {
-          if (child.isMesh) {
+          if (child instanceof Mesh) {
             child.castShadow = true;
             child.receiveShadow = true;
             if (child.geometry) child.geometry.userData.shared = true;
@@ -29,7 +32,7 @@ function load(part) {
       });
     cache.set(part, pending);
   }
-  return cache.get(part);
+  return pending;
 }
 
 /**
@@ -41,14 +44,14 @@ function load(part) {
  *   await brush.setColors('red');
  *   await brush.setColors('gold', 'turquoise'); // mixed tip + ink!
  */
-export async function createInkBrushVariant(tip = 'indigo', ink = tip) {
+export async function createInkBrushVariant(tip: InkColor = 'indigo', ink: InkColor = tip) {
   const group = new Group();
   group.name = 'Brush and inkwell';
   let request = 0;
-  let currentTip = null;
-  let currentInk = null;
+  let currentTip: Object3D | null = null;
+  let currentInk: Object3D | null = null;
 
-  async function setColors(nextTipKey, nextInkKey = nextTipKey) {
+  async function setColors(nextTipKey: InkColor, nextInkKey: InkColor = nextTipKey): Promise<void> {
     if (!INK_COLORS.includes(nextTipKey) || !INK_COLORS.includes(nextInkKey)) {
       throw new RangeError(`Expected one of: ${INK_COLORS.join(', ')}`);
     }
@@ -58,7 +61,7 @@ export async function createInkBrushVariant(tip = 'indigo', ink = tip) {
       load('ink-' + nextInkKey),
     ]);
     if (id !== request) return;
-    if (currentTip) group.remove(currentTip, currentInk);
+    if (currentTip && currentInk) group.remove(currentTip, currentInk);
     currentTip = nextTip.clone();
     currentInk = nextInk.clone();
     group.add(currentTip, currentInk);

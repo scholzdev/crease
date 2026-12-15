@@ -6,13 +6,17 @@
   "scripts": {
     "dev": "vite --port 5173",
     "build": "vite build",
-    "search:puzzles": "node scripts/search_puzzles.mjs",
-    "test": "node scripts/verify_balance.mjs"
+    "search:puzzles": "node scripts/search_puzzles.ts",
+    "test": "node scripts/verify_balance.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "three": "^0.174.0"
   },
   "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/three": "^0.174.0",
+    "typescript": "^7.0.2",
     "vite": "^6.2.0"
   }
 }

@@ -1,11 +1,44 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { TOWER_INFO, FOLD_INFO, FREE_PLAY_RULES } from './collectionData.js';
-import { evaluatePointThroughFolds, updateFoldFrames } from './foldEngine.js';
-import { createBeetleMesh } from './origamiModels.js';
+import { TOWER_INFO, FOLD_INFO, FREE_PLAY_RULES } from './collectionData.ts';
+import type { EntryInfo } from './collectionData.ts';
+import { evaluatePointThroughFolds, updateFoldFrames } from './foldEngine.ts';
+import type { FoldInput, FoldType } from './foldEngine.ts';
+import { createBeetleMesh } from './origamiModels.ts';
+import type { EnemyLeg, PaperMats } from './origamiModels.ts';
+import type { TowerDef } from './gameDefs.ts';
+import { byId, need } from './dom.ts';
+
+export type FoldToolDef = { name: string; role: string; cost: number };
+export type CollectionOptions = {
+  towerDefs: Record<string, TowerDef>;
+  foldDefs: Record<string, FoldToolDef>;
+  kirigamiDef: FoldToolDef;
+  meshFactories: Record<string, (mats: PaperMats) => THREE.Group>;
+  mats: PaperMats;
+  onOpen: () => void;
+  onClose: () => void;
+};
+
+type Tab = 'tower' | 'fold';
+type Stat = { label: string; value: string };
+type Entry = {
+  kind: Tab;
+  id: string;
+  name: string;
+  role: string;
+  cost: number;
+  stats: Stat[];
+  info: EntryInfo;
+  stage: string;
+};
+// update(time, dt, progress) of the running demo stage.
+type StageUpdate = (time: number, dt: number, progress: number) => void;
+type Disposable = THREE.Object3D & { geometry?: THREE.BufferGeometry; material?: THREE.Material | THREE.Material[] };
+
 
 // Gleiche Swatch-Klassen wie die Dock-Buttons in index.html.
-const SWATCH = {
+const SWATCH: Record<string, string> = {
   watchtower: 'white', crane: 'blue', mortar: 'ochre', prism: 'prism', ink: 'ink',
   ridge: 'ridge', snapper: 'snapper', stapler: 'stapler',
   wall: 'terra', pleat: 'pleat', flip: 'flip', kirigami: 'kirigami',
@@ -22,10 +55,10 @@ const CYCLE = HOLD_LOW + RISE + HOLD_HIGH + FALL;
 const VIEW_W = 12.6;
 const VIEW_H = 9.2;
 
-const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-const fmt = (n) => String(n).replace('.', ',');
+const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const fmt = (n: number | string) => String(n).replace('.', ',');
 
-function loopProgress(time) {
+function loopProgress(time: number) {
   const c = time % CYCLE;
   if (c < HOLD_LOW) return 0;
   if (c < HOLD_LOW + RISE) return easeInOutCubic((c - HOLD_LOW) / RISE);
@@ -35,9 +68,9 @@ function loopProgress(time) {
 
 // ---------------------------------------------------------------- Datenmodell
 
-function towerStats(d) {
+function towerStats(d: TowerDef): Stat[] {
   const damage = d.damage || d.snap?.damage || 0;
-  const rows = [
+  const rows: [string, number, string][] = [
     ['Kosten', d.cost, `${d.cost} Papier`],
     ['Reichweite', d.range, fmt(d.range)],
     ['Tempo', d.fireRate, `${fmt(d.fireRate.toFixed(1))}/s`],
@@ -51,17 +84,17 @@ function towerStats(d) {
 }
 
 // A tower or fold without a text must not stop the game from loading.
-const NO_INFO = { blurb: 'Für diesen Eintrag gibt es noch keine Beschreibung.', pros: [], cons: [], tip: '' };
+const NO_INFO: EntryInfo = { blurb: 'Für diesen Eintrag gibt es noch keine Beschreibung.', pros: [], cons: [], tip: '' };
 
-function buildEntries(towerDefs, foldDefs, kirigamiDef) {
+function buildEntries(towerDefs: Record<string, TowerDef>, foldDefs: Record<string, FoldToolDef>, kirigamiDef: FoldToolDef): Entry[] {
   const ids = Object.keys(towerDefs);
-  const towers = ids.map((id) => {
+  const towers = ids.map((id): Entry => {
     const d = towerDefs[id];
     return { kind: 'tower', id, name: d.name, role: d.role, cost: d.cost, stats: towerStats(d), info: TOWER_INFO[id] ?? NO_INFO, stage: 'turntable' };
   });
-  const folds = [...Object.entries(foldDefs), ['kirigami', kirigamiDef]].map(([id, d]) => {
+  const folds = [...Object.entries(foldDefs), ['kirigami', kirigamiDef] as [string, FoldToolDef]].map(([id, d]): Entry => {
     const info = FOLD_INFO[id] ?? NO_INFO;
-    const stats = [{ label: 'Kosten', value: `${d.cost} Papier` }, { label: 'Rolle', value: d.role }];
+    const stats: Stat[] = [{ label: 'Kosten', value: `${d.cost} Papier` }, { label: 'Rolle', value: d.role }];
     if (info?.bonus) stats.push({ label: 'Bonus', value: info.bonus });
     return { kind: 'fold', id, name: d.name, role: d.role, cost: d.cost, stats, info, stage: id };
   });
@@ -70,8 +103,8 @@ function buildEntries(towerDefs, foldDefs, kirigamiDef) {
   return all;
 }
 
-function detailHtml(e) {
-  const li = (items) => items.map((t) => `<li>${t}</li>`).join('');
+function detailHtml(e: Entry) {
+  const li = (items: string[]) => items.map((t) => `<li>${t}</li>`).join('');
   const chips = e.stats.map((s) => `<span class="collection-chip"><small>${s.label}</small><b>${s.value}</b></span>`).join('');
   const rules = e.kind === 'fold'
     ? `<div class="collection-rules"><h4>Regeln im Freien Spiel</h4><ul>${li(FREE_PLAY_RULES)}</ul></div>`
@@ -93,11 +126,11 @@ function detailHtml(e) {
 
 // ---------------------------------------------------------------- Vorschau-Bausteine
 
-function createSheetTexture(withFoldLine) {
+function createSheetTexture(withFoldLine: boolean) {
   const size = 512;
   const c = document.createElement('canvas');
   c.width = c.height = size;
-  const g = c.getContext('2d');
+  const g = need(c.getContext('2d'), '2d canvas context unavailable');
   g.fillStyle = '#f3eee1';
   g.fillRect(0, 0, size, size);
   g.strokeStyle = 'rgba(36, 41, 56, 0.08)';
@@ -129,7 +162,7 @@ function createDashTexture() {
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 8;
-  const g = c.getContext('2d');
+  const g = need(c.getContext('2d'), '2d canvas context unavailable');
   g.fillStyle = '#b85346';
   for (let x = 0; x < 128; x += 32) g.fillRect(x, 0, 20, 8);
   const tex = new THREE.CanvasTexture(c);
@@ -138,7 +171,7 @@ function createDashTexture() {
 }
 
 // 8x8-Blatt (Oberseite + Rückseite), verformt von der Falt-Engine. foldType null = flaches Blatt ohne Falzlinie.
-function createSheet(content, foldType, nx = 1) {
+function createSheet(content: THREE.Object3D, foldType: FoldType | null, nx = 1) {
   const geo = new THREE.PlaneGeometry(8, 8, 40, 40);
   geo.rotateX(-Math.PI / 2);
   const base = Float32Array.from(geo.attributes.position.array);
@@ -146,12 +179,12 @@ function createSheet(content, foldType, nx = 1) {
     new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: createSheetTexture(!!foldType), roughness: 0.94 })),
     new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xe2b9a6, roughness: 0.94, side: THREE.BackSide }))
   );
-  const folds = foldType ? [{ type: foldType, progress: 0, px: 0, pz: 0, nx, nz: 0 }] : [];
+  const folds: FoldInput[] = foldType ? [{ type: foldType, progress: 0, px: 0, pz: 0, nx, nz: 0 }] : [];
   const p = new THREE.Vector3();
   let shown = -1;
   return {
     folds,
-    setProgress(progress) {
+    setProgress(progress: number) {
       if (!folds.length || progress === shown) return;
       shown = progress;
       folds[0].progress = progress;
@@ -169,7 +202,7 @@ function createSheet(content, foldType, nx = 1) {
   };
 }
 
-function createRing(color, inner, outer) {
+function createRing(color: number, inner: number, outer: number) {
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(inner, outer, 64),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false })
@@ -178,8 +211,8 @@ function createRing(color, inner, outer) {
   return ring;
 }
 
-function walkLegs(beetle, cycle) {
-  const { bodyGroup, legs } = beetle.userData;
+function walkLegs(beetle: THREE.Group, cycle: number) {
+  const { bodyGroup, legs } = beetle.userData as { bodyGroup: THREE.Group; legs: EnemyLeg[] };
   bodyGroup.rotation.z = Math.sin(cycle) * 0.14;
   for (const l of legs) {
     l.pivot.rotation.y = Math.sin(cycle + l.phase) * 0.42;
@@ -189,26 +222,31 @@ function walkLegs(beetle, cycle) {
 
 // ---------------------------------------------------------------- Modul
 
-export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactories, mats, onOpen, onClose }) {
+export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactories, mats, onOpen, onClose }: CollectionOptions) {
   const entries = buildEntries(towerDefs, foldDefs, kirigamiDef);
-  const byTab = { tower: entries.filter((e) => e.kind === 'tower'), fold: entries.filter((e) => e.kind === 'fold') };
-  const sharedMats = new Set(Object.values(mats));
+  const byTab: Record<Tab, Entry[]> = { tower: entries.filter((e) => e.kind === 'tower'), fold: entries.filter((e) => e.kind === 'fold') };
+  const sharedMats = new Set<THREE.Material>(Object.values(mats));
 
-  const overlay = document.getElementById('collection-overlay');
-  const card = overlay.querySelector('.collection-card');
-  const listEl = document.getElementById('collection-list');
-  const textEl = document.getElementById('collection-text');
-  const canvas = document.getElementById('collection-canvas');
-  const stageEl = canvas.parentElement;
-  const tabEls = [...overlay.querySelectorAll('[role="tab"]')];
+  const overlay = byId('collection-overlay');
+  const card = need(overlay.querySelector<HTMLElement>('.collection-card'), '.collection-card missing from index.html');
+  const listEl = byId('collection-list');
+  const textEl = byId('collection-text');
+  const canvas = byId<HTMLCanvasElement>('collection-canvas');
+  const stageEl = need(canvas.parentElement, '#collection-canvas has no parent');
+  const tabEls = [...overlay.querySelectorAll<HTMLElement>('[role="tab"]')];
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  const view = { tab: 'tower', sel: { tower: byTab.tower[0].id, fold: byTab.fold[0].id } };
+  const view: { tab: Tab; sel: Record<Tab, string> } = { tab: 'tower', sel: { tower: byTab.tower[0].id, fold: byTab.fold[0].id } };
   let opened = false;
-  const pauseBtn = document.getElementById('collection-pause');
-  const hintEl = document.getElementById('collection-hint');
-  let renderer, scene, camera, content, controls;
-  let stage = null;
+  const pauseBtn = byId('collection-pause');
+  const hintEl = byId('collection-hint');
+  // Created once by ensureRenderer() on the first open(); every user runs after it.
+  let renderer!: THREE.WebGLRenderer;
+  let scene!: THREE.Scene;
+  let camera!: THREE.OrthographicCamera;
+  let content!: THREE.Group;
+  let controls!: OrbitControls;
+  let stage: StageUpdate | null = null;
   let rotates = false; // nur der Drehteller lässt die Kamera von selbst kreisen
   let demoTime = 0;
   let lastNow = 0;
@@ -216,7 +254,7 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
   let userPaused = false;
   let dragging = false;
   let resumeAt = 0; // Schleife steht bis zu diesem Zeitpunkt (3 s nach dem Loslassen)
-  const activePointers = new Set();
+  const activePointers = new Set<number>();
 
   // ---- Renderer, Szene, Kamera (einmal beim ersten open())
 
@@ -255,7 +293,7 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
       resumeAt = performance.now() + 3000;
     });
     canvas.addEventListener('pointerdown', (e) => activePointers.add(e.pointerId));
-    for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, (e) => activePointers.delete(e.pointerId));
+    for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, (e) => activePointers.delete((e as PointerEvent).pointerId));
     // Doppelklick und Doppeltipp: Startansicht. Eigene Erkennung, weil Safari auf Touch kein dblclick feuert.
     let lastTap = 0;
     let downX = 0;
@@ -289,7 +327,7 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
   }
 
   // Startansicht eines Eintrags; Reset per Doppelklick kehrt hierher zurück.
-  function frameCamera(targetY, zoom) {
+  function frameCamera(targetY: number, zoom: number) {
     camera.zoom = zoom;
     camera.position.set(9, 8.2 + targetY, 9);
     camera.updateProjectionMatrix();
@@ -299,20 +337,21 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
     controls.saveState();
   }
 
-  // Gleiche Regel wie disposeObject3D in main.js: geteilte Geometrien und mats-Materialien bleiben.
+  // Gleiche Regel wie disposeObject3D in main.ts: geteilte Geometrien und mats-Materialien bleiben.
   function clearContent() {
-    content.traverse((o) => {
+    content.traverse((obj) => {
+      const o: Disposable = obj; // meshes, lines and points all carry geometry and material
       if (o.geometry && !o.geometry.userData?.shared) o.geometry.dispose();
-      for (const m of [].concat(o.material ?? [])) {
+      for (const m of ([] as THREE.Material[]).concat(o.material ?? [])) {
         if (sharedMats.has(m)) continue;
-        m.map?.dispose();
+        (m as THREE.Material & { map?: THREE.Texture | null }).map?.dispose();
         m.dispose();
       }
     });
     content.clear();
   }
 
-  function makeTower(id) {
+  function makeTower(id: string) {
     const factory = meshFactories[id];
     if (!factory) throw new Error(`Sammlung: keine Mesh-Fabrik für "${id}"`);
     return factory(mats);
@@ -323,7 +362,7 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
   const pos = new THREE.Vector3();
   const quat = new THREE.Quaternion();
 
-  const stages = {
+  const stages: Record<string, (entry: Entry) => StageUpdate> = {
     turntable(entry) {
       const tile = new THREE.Mesh(new THREE.BoxGeometry(3, 0.06, 3), new THREE.MeshStandardMaterial({ color: 0xf3eee1, roughness: 0.94 }));
       const tower = makeTower(entry.id);
@@ -467,13 +506,13 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
     },
   };
 
-  function setUserPaused(v) {
+  function setUserPaused(v: boolean) {
     userPaused = v;
     pauseBtn.textContent = v ? '▶' : '⏸';
     pauseBtn.setAttribute('aria-label', v ? 'Animation fortsetzen' : 'Animation anhalten');
   }
 
-  function buildStage(entry) {
+  function buildStage(entry: Entry) {
     stage = null;
     clearContent();
     demoTime = 0;
@@ -485,19 +524,23 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
 
   // ---- Reiter, Liste, Detail
 
-  const current = () => byTab[view.tab].find((e) => e.id === view.sel[view.tab]);
+  const current = (): Entry => {
+    const entry = byTab[view.tab].find((e) => e.id === view.sel[view.tab]);
+    if (!entry) throw new Error(`Sammlung: Eintrag "${view.sel[view.tab]}" fehlt`);
+    return entry;
+  };
 
   function renderTabs() {
     for (const b of tabEls) {
       const on = b.dataset.tab === view.tab;
       b.classList.toggle('active', on);
-      b.setAttribute('aria-selected', on);
-      b.querySelector('.collection-count').textContent = byTab[b.dataset.tab].length;
+      b.setAttribute('aria-selected', String(on));
+      need(b.querySelector<HTMLElement>('.collection-count'), '.collection-count missing from index.html').textContent = String(byTab[b.dataset.tab as Tab].length);
     }
   }
 
   function renderList() {
-    const item = (e) => `
+    const item = (e: Entry) => `
       <button type="button" class="collection-item" data-id="${e.id}">
         <span class="swatch swatch-${SWATCH[e.id]}"></span>
         <span class="collection-item-text"><strong>${e.name}</strong><small>${e.role}</small></span>
@@ -508,23 +551,23 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
 
   function showEntry() {
     const entry = current();
-    for (const el of listEl.querySelectorAll('.collection-item')) {
+    for (const el of listEl.querySelectorAll<HTMLElement>('.collection-item')) {
       const on = el.dataset.id === entry.id;
       el.classList.toggle('active', on);
-      el.setAttribute('aria-current', on);
+      el.setAttribute('aria-current', String(on));
       if (on) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     textEl.innerHTML = detailHtml(entry);
     buildStage(entry);
   }
 
-  function select(id) {
+  function select(id: string) {
     if (id === view.sel[view.tab]) return;
     view.sel[view.tab] = id;
     showEntry();
   }
 
-  function setTab(tab) {
+  function setTab(tab: Tab) {
     if (tab === view.tab) return;
     view.tab = tab;
     renderTabs();
@@ -532,7 +575,7 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
     showEntry();
   }
 
-  function step(d) {
+  function step(d: number) {
     const rows = byTab[view.tab];
     const i = rows.findIndex((e) => e.id === view.sel[view.tab]);
     select(rows[(i + d + rows.length) % rows.length].id);
@@ -540,7 +583,7 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
 
   // ---- Schleife und Tastatur (nur solange offen)
 
-  function frame(now) {
+  function frame(now: number) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min((now - lastNow) / 1000, 0.05);
     lastNow = now;
@@ -555,7 +598,7 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
     renderer.render(scene, camera);
   }
 
-  function onKeyDown(e) {
+  function onKeyDown(e: KeyboardEvent) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === 'Escape') close();
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -565,7 +608,7 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
   }
 
   // Alles hinter dem Overlay aus der Tab-Reihenfolge nehmen, damit Leertaste/Enter dort nichts auslöst.
-  const behind = () => [...document.body.children].filter((el) => el !== overlay);
+  const behind = () => ([...document.body.children] as HTMLElement[]).filter((el) => el !== overlay);
 
   function open() {
     if (opened) return;
@@ -603,12 +646,13 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
 
   // ---- Klicks
 
-  for (const b of tabEls) b.addEventListener('click', () => setTab(b.dataset.tab));
-  document.getElementById('collection-close').addEventListener('click', close);
+  for (const b of tabEls) b.addEventListener('click', () => setTab(b.dataset.tab as Tab));
+  byId('collection-close').addEventListener('click', close);
   pauseBtn.addEventListener('click', () => setUserPaused(!userPaused));
   listEl.addEventListener('click', (e) => {
-    const b = e.target.closest('.collection-item');
-    if (b) select(b.dataset.id);
+    const b = (e.target as Element).closest<HTMLElement>('.collection-item');
+    const id = b?.dataset.id;
+    if (id) select(id);
   });
   // Ein Zug, der im Dialog beginnt und auf dem Hintergrund endet, soll nicht schließen.
   let pressedInside = false;

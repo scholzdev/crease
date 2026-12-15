@@ -1,10 +1,77 @@
 import * as THREE from 'three';
-import { LEVELS } from '../src/levels.js';
-import { evaluatePointThroughFolds, updateFoldFrames } from '../src/foldEngine.js';
-import { BOARD_SIZE, TOWER_DEFS, pointToSegDist } from '../src/gameDefs.js';
+import { LEVELS } from '../src/levels.ts';
+import type { Level } from '../src/levels.ts';
+import { evaluatePointThroughFolds, updateFoldFrames } from '../src/foldEngine.ts';
+import type { FoldType } from '../src/foldEngine.ts';
+import { BOARD_SIZE, TOWER_DEFS, pointToSegDist } from '../src/gameDefs.ts';
 
+type Fold = {
+  id: number;
+  type: FoldType;
+  px: number;
+  pz: number;
+  nx: number;
+  nz: number;
+  flapSpan: number;
+  a: THREE.Vector2;
+  b: THREE.Vector2;
+  active: boolean;
+  progress: number;
+  cooldown: number;
+  stampFired: boolean;
+  didOnce?: boolean;
+  // Set by updateFoldFrames.
+  worldN?: THREE.Vector3;
+  worldP?: THREE.Vector3;
+};
 
-function makeFold(type, px, pz, nx, nz, ax, az, bx, bz) {
+type TowerDef = (typeof TOWER_DEFS)[keyof typeof TOWER_DEFS];
+type SimTower = {
+  col: number;
+  row: number;
+  x: number;
+  z: number;
+  type: string;
+  def: TowerDef;
+  level: number;
+  cooldown: number;
+  worldPos: THREE.Vector3;
+  currentSide: string;
+};
+type EnemyBase = {
+  id: number;
+  dist: number;
+  hp: number;
+  maxHp: number;
+  baseSpeed: number;
+  isFlying: boolean;
+  isBoss?: boolean;
+  isScorpion?: boolean;
+  isUnderside?: boolean;
+  repelled?: boolean;
+  currentSide: string;
+  stunTimer: number;
+  worldPos: THREE.Vector3;
+  dead: boolean;
+};
+type Glider = EnemyBase & { isGlider: true; stuckTimer: number; glidePos: THREE.Vector3; glideGoal: THREE.Vector3 };
+type Enemy = Glider | (EnemyBase & { isGlider: false });
+type Projectile =
+  | { pos: THREE.Vector3; dir: THREE.Vector3; flatDir: THREE.Vector3; speed: number; damage: number; pierce: true; side: string | null; hitIds: Set<number>; life: number }
+  | { pos: THREE.Vector3; target: Enemy; speed: number; damage: number; pierce: false; isInk: boolean; side: string | null; splash: number; life: number };
+type Blotch = { x: number; z: number; side: string; age: number; dur: number; isRorschach: boolean; stamped?: boolean };
+type OnTick = (time: number, enemies: Enemy[], folds: Fold[]) => void;
+type Ctx = {
+  towers: SimTower[];
+  folds: Fold[];
+  kirigami: Set<string>;
+  vellumTiles: Set<string>;
+  makeFold: typeof makeFold;
+  setOnTick: (fn: OnTick) => void;
+};
+type Setup = (ctx: Ctx) => void;
+
+function makeFold(type: FoldType, px: number, pz: number, nx: number, nz: number, ax: number, az: number, bx: number, bz: number): Fold {
   const half = BOARD_SIZE / 2;
   const tx = nx > 0.1 ? (half - px) / nx : nx < -0.1 ? (-half - px) / nx : 99;
   const tz = nz > 0.1 ? (half - pz) / nz : nz < -0.1 ? (-half - pz) / nz : 99;
@@ -25,8 +92,8 @@ function makeFold(type, px, pz, nx, nz, ax, az, bx, bz) {
   };
 }
 
-function simulate(level, setupFn) {
-  const roadSegments = [];
+function simulate(level: Level, setupFn: Setup | null): number {
+  const roadSegments: { a: THREE.Vector2; b: THREE.Vector2; len: number; startDist: number }[] = [];
   let totalRoadLength = 0;
   for (let i = 0; i < level.roadPoints.length - 1; i++) {
     const a = level.roadPoints[i];
@@ -35,7 +102,7 @@ function simulate(level, setupFn) {
     roadSegments.push({ a, b, len, startDist: totalRoadLength });
     totalRoadLength += len;
   }
-  const sampleRoadFlat = (dist) => {
+  const sampleRoadFlat = (dist: number) => {
     const d = Math.max(0, Math.min(dist, totalRoadLength));
     for (const seg of roadSegments) {
       if (d <= seg.startDist + seg.len) {
@@ -46,25 +113,25 @@ function simulate(level, setupFn) {
     return level.roadPoints[level.roadPoints.length - 1].clone();
   };
 
-  const towers = level.starterTowers.map((st) => ({
+  const towers: SimTower[] = level.starterTowers.map((st) => ({
     col: st.col,
     row: st.row,
     x: -6 + 2 * (st.col + 0.5),
     z: -6 + 2 * (st.row + 0.5),
     type: st.type,
-    def: TOWER_DEFS[st.type],
+    def: TOWER_DEFS[st.type as keyof typeof TOWER_DEFS],
     level: 1,
     cooldown: 0,
     worldPos: new THREE.Vector3(),
     currentSide: 'top',
   }));
-  const folds = [];
-  const kirigami = new Set();
-  const vellumTiles = new Set();
-  const inkBlotches = [];
-  let onTick = null;
+  const folds: Fold[] = [];
+  const kirigami = new Set<string>();
+  const vellumTiles = new Set<string>();
+  const inkBlotches: Blotch[] = [];
+  let onTick = null as OnTick | null; // assigned from a closure, which narrowing cannot see
 
-  const ctx = { towers, folds, kirigami, vellumTiles, makeFold, setOnTick: (fn) => (onTick = fn) };
+  const ctx: Ctx = { towers, folds, kirigami, vellumTiles, makeFold, setOnTick: (fn) => (onTick = fn) };
   if (setupFn) setupFn(ctx);
 
   let lives = level.lives;
@@ -79,8 +146,8 @@ function simulate(level, setupFn) {
     let glidersRem = wave.gliderCount || 0;
     let gliderT = 0.8;
     let bossSpawned = false;
-    const enemies = [];
-    const projectiles = [];
+    const enemies: Enemy[] = [];
+    const projectiles: Projectile[] = [];
     let nextId = 1;
     let time = 0;
 
@@ -95,7 +162,7 @@ function simulate(level, setupFn) {
         if (f.type === 'flip' && f.active && f.progress > 0.88 && !f.stampFired) {
           f.stampFired = true;
           // Rorschach mirror
-          const newB = [];
+          const newB: Blotch[] = [];
           for (const b of inkBlotches) {
             if (b.isRorschach || b.stamped) continue;
             const d = (b.x - f.px) * f.nx + (b.z - f.pz) * f.nz;
@@ -290,7 +357,7 @@ function simulate(level, setupFn) {
         t.cooldown -= dt;
         if (t.cooldown > 0 || enemies.length === 0) continue;
         const effRange = t.def.range * (wallBoost ? (hasKiri ? 1.55 : 1.75) : 1.0);
-        let best = null;
+        let best: Enemy | null = null;
         for (const e of enemies) {
           if (e.dead) continue;
           if (e.isFlying && !wallBoost && (t.type === 'mortar' || t.type === 'ink')) continue;
@@ -307,15 +374,15 @@ function simulate(level, setupFn) {
             let rStart = origin.clone();
             let rDir = new THREE.Vector3(best.worldPos.x - origin.x, 0, best.worldPos.z - origin.z).normalize();
             let cDmg = dmg, lastW = -1;
-            const hitSet = new Set();
+            const hitSet = new Set<number>();
             for (let b = 0; b <= 2; b++) {
-              let bestT = 11.5, bestW = null;
+              let bestT = 11.5, bestW: Fold | null = null;
               if (b < 2) {
                 for (const f of folds) {
                   if (f.id === lastW || f.type !== 'wall' || f.progress < 0.7) continue;
-                  const denom = rDir.x * f.worldN.x + rDir.z * f.worldN.z;
+                  const denom = rDir.x * f.worldN!.x + rDir.z * f.worldN!.z;
                   if (Math.abs(denom) < 0.08) continue;
-                  const tt = ((f.worldP.x - rStart.x) * f.worldN.x + (f.worldP.z - rStart.z) * f.worldN.z) / denom;
+                  const tt = ((f.worldP!.x - rStart.x) * f.worldN!.x + (f.worldP!.z - rStart.z) * f.worldN!.z) / denom;
                   if (tt > 0.3 && tt < bestT) { bestT = tt; bestW = f; }
                 }
               }
@@ -334,7 +401,7 @@ function simulate(level, setupFn) {
               }
               if (!bestW) break;
               lastW = bestW.id;
-              const n = bestW.worldN.clone().setY(0).normalize();
+              const n = bestW.worldN!.clone().setY(0).normalize();
               const dot = rDir.x * n.x + rDir.z * n.z;
               rDir = new THREE.Vector3(rDir.x - 2 * dot * n.x, 0, rDir.z - 2 * dot * n.z).normalize();
               rStart = rEnd;
@@ -399,9 +466,15 @@ function simulate(level, setupFn) {
   return lives;
 }
 
-const byId = (id) => LEVELS.find((l) => l.id === id);
+const byId = (id: string): Level => {
+  const level = LEVELS.find((l) => l.id === id);
+  if (!level) throw new Error(`no level ${id}`);
+  return level;
+};
 
-const tests = [
+type Test = [label: string, level: Level, setup: Setup | null, shouldWin: boolean];
+
+const tests: Test[] = [
   ['P1 No Fold (must LOSE)', byId('puzzle-1'), null, false],
   ['P1 With 90° Wall x=-2 (must WIN)', byId('puzzle-1'), (c) => c.folds.push(c.makeFold('wall', -2, 0, -1, 0, -2, -6, -2, 6)), true],
 
@@ -441,7 +514,7 @@ const tests = [
   }, true],
 
   // P6 is the only puzzle that allows flips; with the shop's "Geübte Hand" (2.4 s) flip spam alone must still lose.
-  ...[3.2, 2.4].map((cd) => [`P6 Flip Spam ${cd} s without Kirigami (must LOSE)`, byId('puzzle-6'), (c) => {
+  ...[3.2, 2.4].map((cd): Test => [`P6 Flip Spam ${cd} s without Kirigami (must LOSE)`, byId('puzzle-6'), (c) => {
     const flip = c.makeFold('flip', 0, 0, 1, 0, 0, -6, 0, 6);
     c.folds.push(flip);
     c.setOnTick(() => {
