@@ -25,20 +25,32 @@ export const SHOP_ITEMS = [
   { id: 'tough-paper', shelf: 'folds', name: 'Zähes Papier', desc: 'Eine Falz hält 4 statt 3 Knicke, bevor sie reißt.', price: 35 },
   { id: 'big-sheet', shelf: 'folds', name: 'Größeres Blatt', desc: '6 statt 5 eigene Falzlinien.', price: 50 },
   { id: 'soft-fiber', shelf: 'folds', name: 'Weiche Faser', desc: 'Jede weitere Falz kostet nur +15 % statt +25 %.', price: 40 },
+  { id: 'paper-washi', shelf: 'paper', name: 'Washi Creme', desc: 'Das Standard-Blatt.', texture: 'washi_cream.jpg', price: 0 },
+  { id: 'paper-kraft', shelf: 'paper', name: 'Kraftpapier', desc: 'Braun, grobe Faser.', texture: 'paper_kraft.jpg', price: 25 },
+  { id: 'paper-kuro', shelf: 'paper', name: 'Kuro-Washi', desc: 'Schwarzes Washi mit hellen Fasern.', texture: 'paper_kuro_washi.jpg', price: 50 },
   { id: 'practiced-hand', shelf: 'folds', name: 'Geübte Hand', desc: 'Kürzere Wartezeit nach dem Umklappen: 0,8 s statt 1,1 s, Flip 2,4 s statt 3,2 s.', price: 45 },
 ];
+
+const TEXTURE_BASE = `${(import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/')}textures/`;
 
 const SHELVES = [
   ['ink', 'Tinten für den Pinsel'],
   ['folds', 'Falten · gilt überall'],
   ['workshop', 'Werkstatt · gilt nur im freien Spiel'],
+  ['paper', 'Papiersorten fürs Brett · nur Optik'],
 ];
 
 let seals = Math.max(0, Math.floor(Number(readStored('crease_seals')) || 0));
 const owned = new Set(readStoredList('crease_owned'));
 
 export const getSeals = () => seals;
-export const owns = (id) => owned.has(id);
+export const owns = (id) => owned.has(id) || SHOP_ITEMS.find((i) => i.id === id)?.price === 0;
+
+// The board skin in use (an item of the 'paper' shelf); falls back to washi if the saved one is not owned.
+export function activePaper() {
+  const id = readStored('crease_paper');
+  return SHOP_ITEMS.find((i) => i.id === id && i.shelf === 'paper' && owns(i.id)) ?? SHOP_ITEMS.find((i) => i.id === 'paper-washi');
+}
 
 export function addSeals(n) {
   seals += n;
@@ -46,7 +58,7 @@ export function addSeals(n) {
 }
 
 function buy(item) {
-  if (owned.has(item.id) || seals < item.price) return false;
+  if (owns(item.id) || seals < item.price) return false;
   addSeals(-item.price);
   owned.add(item.id);
   writeStored('crease_owned', JSON.stringify([...owned]));
@@ -58,9 +70,10 @@ export function resetShop() {
   owned.clear();
   writeStored('crease_seals', '0');
   writeStored('crease_owned', '[]');
+  writeStored('crease_paper', '');
 }
 
-export function createShop({ isSolved, levelLabel, onBuy, onClose }) {
+export function createShop({ isSolved, levelLabel, onBuy, onEquip, onClose }) {
   const overlay = document.getElementById('shop-overlay');
   const card = overlay.querySelector('.shop-card');
   const subEl = document.getElementById('shop-sub');
@@ -75,9 +88,15 @@ export function createShop({ isSolved, levelLabel, onBuy, onClose }) {
   const behind = () => [...document.body.children].filter((el) => el !== overlay);
 
   function renderItem(item) {
-    const swatch = item.color != null ? `<i class="shop-swatch" style="background:#${item.color.toString(16).padStart(6, '0')}"></i>` : '';
+    const swatch = item.texture
+      ? `<i class="shop-swatch shop-swatch-paper" style="background-image:url(${TEXTURE_BASE}${item.texture})"></i>`
+      : item.color != null ? `<i class="shop-swatch" style="background:#${item.color.toString(16).padStart(6, '0')}"></i>` : '';
     let foot;
-    if (owned.has(item.id)) foot = '<span class="shop-owned">✓ Gekauft</span>';
+    if (item.shelf === 'paper' && owns(item.id)) {
+      foot = activePaper().id === item.id
+        ? '<span class="shop-owned">✓ Aktiv</span>'
+        : `<span class="shop-owned">Gekauft</span><button type="button" data-equip="${item.id}">Anlegen</button>`;
+    } else if (owns(item.id)) foot = '<span class="shop-owned">✓ Gekauft</span>';
     else if (item.requires && !isSolved(item.requires)) foot = `<span class="shop-locked">🔒 ab ${levelLabel(item.requires)}</span>`;
     else foot = `<b>${item.price}</b><button type="button" data-buy="${item.id}" class="${seals < item.price ? 'short' : ''}">Kaufen</button>`;
     return `<div class="shop-item"><strong>${swatch}${item.name}</strong><small>${item.desc}</small><div class="shop-foot">${foot}</div></div>`;
@@ -118,6 +137,13 @@ export function createShop({ isSolved, levelLabel, onBuy, onClose }) {
   }
 
   overlay.addEventListener('click', (e) => {
+    const equipId = e.target.closest('[data-equip]')?.dataset.equip;
+    if (equipId) {
+      writeStored('crease_paper', equipId);
+      onEquip(activePaper());
+      render();
+      return;
+    }
     const buyId = e.target.closest('[data-buy]')?.dataset.buy;
     if (buyId) {
       const item = SHOP_ITEMS.find((i) => i.id === buyId);

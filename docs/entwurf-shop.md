@@ -8,6 +8,7 @@ Stand: 15.12.2026. Erste Version gebaut (Tinten, Falten, Werkstatt) in `src/shop
 - Jede Tinte wird **einmal** gekauft und ist dann für immer bei jedem Pinsel wählbar. Im Level kostet nur das Hochfalten Papier, wie bisher.
 - **Papiersorten kommen später**, die erste Version hat Tinten, Werkstatt und Falten.
 - **Falt-Käufe gelten immer**, auch in den Puzzles. Werkstatt-Boni nur im freien Spiel.
+- **Nach jedem gewonnenen Level** kommt kein Laden mehr, sondern ein Popup „Level geschafft – Wähle 1 von 3 Karten“. Die Karten sind zufällige, noch nicht besessene Laden-Waren, gratis. „Überspringen“ gibt +25 Papier im nächsten Level. Siegel gibt es weiter, der Laden ist über das Hauptmenü erreichbar.
 
 ## Wann
 

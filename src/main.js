@@ -6,6 +6,7 @@ import {
   createBoardBottomTexture,
   createPaperMaterials,
   loadStudioTextures,
+  setBoardPaperImage,
 } from './paperMaterials.js';
 import {
   createWatchtowerMesh,
@@ -23,12 +24,21 @@ import {
   createScorpionBossMesh,
 } from './origamiModels.js';
 import { LEVELS } from './levels.js';
+import {
+  UPGRADE_CONFIG,
+  CARD_TAGS,
+  drawUpgradeDraft,
+  rerollUpgradeSlot,
+  applyUpgradeCard,
+  hasUpgrade,
+  getUpgradeValue,
+} from './upgradeCards.js';
 import { BOARD_SIZE, GRID_N, TILE_SIZE, TOWER_DEFS, INK_TYPES, INK_KEYS, pointToSegDist } from './gameDefs.js';
 import { isMuted, toggleMuted, playPaperFoldSound, playShotSound } from './audio.js';
 import { evaluatePointThroughFolds as evalFoldsEngine, updateFoldFrames as updateFramesEngine } from './foldEngine.js';
 import { createCollection } from './collection.js';
 import { createMenu } from './menu.js';
-import { createShop, owns, addSeals, resetShop } from './shop.js';
+import { createShop, owns, addSeals, resetShop, activePaper } from './shop.js';
 import { readStored, writeStored, readStoredList } from './storage.js';
 
 // ============================================================
@@ -2117,7 +2127,7 @@ function updateBoardFlip(rawDt) {
 }
 
 function isModalOpen() {
-  return menu.isOpen() || shop.isOpen() || collection.isOpen() || !relicOverlay.classList.contains('hidden') || !overlay.classList.contains('hidden');
+  return menu.isOpen() || shop.isOpen() || !rewardOverlay.classList.contains('hidden') || collection.isOpen() || !relicOverlay.classList.contains('hidden') || !overlay.classList.contains('hidden');
 }
 
 window.addEventListener('keydown', (e) => {
@@ -2922,16 +2932,71 @@ function sealsForLevel(victory, firstSolve) {
   return [['Wiederholung (30 %)', Math.max(1, Math.round(total * 0.3))]];
 }
 
-function openShopAfterLevel(victory, firstSolve) {
-  const earned = sealsForLevel(victory, firstSolve);
-  addSeals(earned.reduce((a, [, n]) => a + n, 0));
-  const idx = currentLevelIndex;
-  const next = LEVELS[idx + 1];
-  const buttons = [{ label: `Nochmal ${currentLevel.short}`, onClick: () => loadLevel(idx) }];
-  if (victory && next) buttons.push({ label: `Weiter zu ${next.short} →`, primary: true, onClick: () => loadLevel(idx + 1) });
-  else buttons[0].primary = true;
-  shopFromMenu = false;
-  shop.open({ subtitle: `${currentLevel.short} ${victory ? 'gelöst' : 'vorbei'} · Laden`, earned, buttons });
+const rewardOverlay = document.getElementById('reward-overlay');
+const rewardGrid = document.getElementById('reward-grid');
+const rewardSkip = document.getElementById('reward-skip');
+let nextLevelPaperBonus = 0; // "Überspringen" pays out in the next level's starting paper
+
+function openRewardDraft(firstSolve) {
+  const earned = sealsForLevel(true, firstSolve).reduce((a, [, n]) => a + n, 0);
+  addSeals(earned);
+  document.getElementById('reward-seals').textContent = `+${earned} Siegel für den Laden`;
+  const cards = drawUpgradeDraft();
+  const rerolled = [false, false, false];
+  const nextIdx = LEVELS[currentLevelIndex + 1] ? currentLevelIndex + 1 : currentLevelIndex;
+  const finish = () => {
+    rewardOverlay.classList.add('hidden');
+    loadLevel(nextIdx);
+  };
+
+  const renderCards = () => {
+    rewardGrid.innerHTML = cards
+      .map((c, i) => `
+        <div class="rcard-slot">
+          <button type="button" class="rcard rcard-${c.category}" data-card="${i}">
+            <span class="rcard-tag">${CARD_TAGS[c.category]}</span>
+            <span class="rcard-art">
+              <img class="rcard-icon" src="${c.icon}" alt="" style="filter:${c.iconFilter || 'none'}" />
+            </span>
+            <span class="rcard-body">
+              <strong>${c.name}</strong>
+              <small>${c.desc}</small>
+            </span>
+          </button>
+          ${rerolled[i] ? '' : `<button type="button" class="rcard-reroll" data-reroll="${i}">↻ Neu würfeln (gratis)</button>`}
+        </div>`)
+      .join('');
+  };
+
+  renderCards();
+
+  rewardGrid.onclick = (e) => {
+    const rerollIdx = e.target.closest('[data-reroll]')?.dataset.reroll;
+    if (rerollIdx != null) {
+      const idx = Number(rerollIdx);
+      if (!rerolled[idx]) {
+        cards[idx] = rerollUpgradeSlot(cards, idx);
+        rerolled[idx] = true;
+        renderCards();
+      }
+      return;
+    }
+    const cardIdx = e.target.closest('[data-card]')?.dataset.card;
+    if (cardIdx == null) return;
+    const card = cards[Number(cardIdx)];
+    applyUpgradeCard(card);
+    finish();
+    showToast(`${card.name} aktiviert!`);
+  };
+
+  rewardSkip.textContent = `Überspringen (+${UPGRADE_CONFIG.skipPaperBonus} Papier)`;
+  rewardSkip.onclick = () => {
+    nextLevelPaperBonus = UPGRADE_CONFIG.skipPaperBonus;
+    finish();
+    showToast(`+${UPGRADE_CONFIG.skipPaperBonus} Papier in diesem Level.`);
+  };
+  rewardOverlay.classList.remove('hidden');
+  rewardOverlay.querySelector('.reward-card').focus({ preventScroll: true });
 }
 
 function showEndScreen(victory) {
@@ -2951,8 +3016,9 @@ function showEndScreen(victory) {
     saveProgress();
     renderLevelBar();
   }
-  // Solved puzzles and every free-play run end in the shop; a lost puzzle keeps the plain end screen.
-  if (victory || currentLevel.advancedRules) return openShopAfterLevel(victory, firstSolve);
+  // A won level ends in the 1-of-3 card draft; a lost free-play run still pays its seals.
+  if (victory) return openRewardDraft(firstSolve);
+  if (currentLevel.advancedRules) addSeals(sealsForLevel(false, false).reduce((a, [, n]) => a + n, 0));
   const hasNext = victory && currentLevelIndex < LEVELS.length - 1;
   overlayTitle.textContent = victory ? `${currentLevel.name} gelöst!` : 'Durchbrochen!';
   overlayDesc.textContent = victory
@@ -3035,7 +3101,8 @@ function loadLevel(idx) {
   paperBotMat.bumpScale = 0.10;
   paperBotMat.needsUpdate = true;
 
-  state.gold = currentLevel.startGold + (workshop('thick-paper') ? 15 : 0);
+  state.gold = currentLevel.startGold + (workshop('thick-paper') ? 15 : 0) + nextLevelPaperBonus;
+  nextLevelPaperBonus = 0;
   state.lives = currentLevel.lives;
   state.waveIndex = 0;
   state.waveActive = false;
@@ -3649,8 +3716,11 @@ function animate() {
     t.cooldown -= dt;
     if (t.cooldown > 0 || enemies.length === 0) return;
 
-    const effRange = t.def.range * (wallBoost ? (hasKirigami ? 1.55 : 1.75) : 1.0);
+    const wallRangeUpgrade = wallBoost ? getUpgradeValue('falz-scharfe-kante', 'wallRangeMult', 1) : 1;
+    const effRange = t.def.range * (wallBoost ? (hasKirigami ? 1.55 : 1.75) : 1.0) * wallRangeUpgrade;
     const towerFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(t.mesh.quaternion).normalize();
+    const coneHalfDeg = 56 + getUpgradeValue('gold-fokus-meister', 'frontFocusAngleBonusDeg', 0);
+    const coneDotMin = Math.cos((coneHalfDeg * Math.PI) / 180);
     const toEnemy = new THREE.Vector3();
     let best = null;
     let bestInCone = false;
@@ -3663,7 +3733,7 @@ function animate() {
       const distToE = t.worldPos.distanceTo(e.worldPos);
       if (distToE > effRange * 1.2) continue;
       toEnemy.subVectors(e.worldPos, t.worldPos).normalize();
-      const inCone = toEnemy.dot(towerFwd) >= 0.56; // ±56° Front-Focus cone!
+      const inCone = toEnemy.dot(towerFwd) >= coneDotMin; // Front-Focus cone!
       if (!inCone && distToE > effRange) continue;
       // Prioritize enemies in the Front-Focus cone, then furthest along the road
       if (
@@ -3683,18 +3753,23 @@ function animate() {
         t.mesh.userData.head.rotation.y = Math.atan2(dx, dz) - (t.facingAngle || 0);
       }
       const { lvlMult, sealMult } = towerDamageMults(t, tileKey, onGoldWing);
-      const frontMult = bestInCone ? 1.35 : 1.0;
-      const rateMult = (1 + (t.level - 1) * 0.15) * (onGoldWing ? 1.45 : 1);
+      const frontMult = bestInCone ? getUpgradeValue('gold-fokus-meister', 'frontFocusDmgMult', 1.35) : 1.0;
+      const hasNeighbor =
+        hasUpgrade('gold-meister-falter') &&
+        towers.some((o) => o !== t && Math.abs(o.col - t.col) <= 1 && Math.abs(o.row - t.row) <= 1);
+      const neighborMult = hasNeighbor ? getUpgradeValue('gold-meister-falter', 'adjacentFireRateMult', 1.2) : 1;
+      const rateMult = (1 + (t.level - 1) * 0.15) * (onGoldWing ? 1.45 : 1) * neighborMult;
       if (t.type === 'prism') {
         const dmg = Math.round(t.def.damage * lvlMult * sealMult * frontMult * (wallBoost ? 1.38 : 1));
         firePrismLaser(t, best, dmg);
       } else {
         const origDmg = t.def.damage;
         const origSplash = t.def.splash;
+        const inkSplashUpgrade = t.type === 'ink' ? getUpgradeValue('tinte-zinnober', 'inkSplashMult', 1) : 1;
         t.def = {
           ...t.def,
           damage: Math.round(origDmg * lvlMult * sealMult * frontMult),
-          splash: bestInCone && t.type === 'ink' ? origSplash * 1.25 : origSplash,
+          splash: (bestInCone && t.type === 'ink' ? origSplash * 1.25 : origSplash) * inkSplashUpgrade,
         };
         fireProjectile(t, best, wallBoost, wallDir);
         t.def = TOWER_DEFS[t.type];
@@ -3852,6 +3927,24 @@ const collection = createCollection({
   },
 });
 
+// Board skin from the shop's paper shelf: swaps the photographed paper under the road and grid of the top side.
+let paperToken = 0;
+function applyBoardPaper(item) {
+  const token = ++paperToken;
+  const rebuild = (image) => {
+    if (token !== paperToken) return; // a later pick won the race
+    setBoardPaperImage(image);
+    if (boardTopTex) boardTopTex.dispose();
+    boardTopTex = createBoardTopTexture(currentLevel.roadPoints, BOARD_SIZE);
+    paperTopMat.map = boardTopTex;
+    paperTopMat.needsUpdate = true;
+  };
+  if (item.id === 'paper-washi') return rebuild(null);
+  const img = new Image();
+  img.onload = () => rebuild(img);
+  img.src = `${(import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/')}textures/${item.texture}`;
+}
+
 let shopFromMenu = false;
 const shop = createShop({
   isSolved: (id) => solvedLevels.has(id),
@@ -3860,10 +3953,15 @@ const shop = createShop({
     showToast(`${item.name} gekauft!`);
     panelKey = '';
   },
+  onEquip: (item) => {
+    applyBoardPaper(item);
+    showToast(`${item.name} angelegt!`);
+  },
   onClose: () => {
     if (menu.isOpen()) menu.open(); // re-applies the menu's inert state that shop.close() cleared
   },
 });
+applyBoardPaper(activePaper());
 
 let menuWasPaused = false;
 const menu = createMenu({
@@ -3889,6 +3987,7 @@ const menu = createMenu({
     solvedLevels.clear();
     saveProgress();
     resetShop();
+    applyBoardPaper(activePaper());
     writeStored('crease_tut_done', ''); // readStored('') is falsy, so the tutorial counts as not done
     renderLevelBar();
   },

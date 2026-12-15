@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 
 let cachedWashiImage = null;
+let boardPaperImage = null; // shop skin for the board's top side; null = the default washi
+
+export function setBoardPaperImage(image) {
+  boardPaperImage = image;
+}
 
 /**
  * Loads the Nano Banana 3 generated Washi paper & woven linen desk textures.
@@ -212,9 +217,10 @@ export function createBoardTopTexture(roadPoints, boardSize = 12, res = 1024) {
   ctx.fillStyle = '#fbf7ee';
   ctx.fillRect(0, 0, res, res);
 
-  if (cachedWashiImage) {
-    // Draw full-bleed real photographed Kozo Washi paper at 100% fidelity (zero fake canvas lines!)
-    ctx.drawImage(cachedWashiImage, 0, 0, res, res);
+  const paperImage = boardPaperImage || cachedWashiImage;
+  if (paperImage) {
+    // Draw full-bleed real photographed paper at 100% fidelity (zero fake canvas lines!)
+    ctx.drawImage(paperImage, 0, 0, res, res);
   }
 
   // Ultra-subtle crisp paper edge bevel (no thick pink border painted on top!)

@@ -234,6 +234,18 @@
       </div>
     </div>
 
+    <!-- Belohnung nach jedem gewonnenen Level: 1 von 3 Karten -->
+    <div id="reward-overlay" class="overlay hidden">
+      <div class="reward-card" role="dialog" aria-modal="true" aria-labelledby="reward-title" tabindex="-1">
+        <span class="reward-gem" aria-hidden="true"></span>
+        <h2 id="reward-title">Level geschafft</h2>
+        <p class="reward-sub">Wähle 1 von 3 Karten</p>
+        <p id="reward-seals" class="reward-seals"></p>
+        <div id="reward-grid" class="reward-grid"></div>
+        <button type="button" id="reward-skip" class="reward-skip">Überspringen (+25 Papier)</button>
+      </div>
+    </div>
+
     <!-- Sammlung: Türme & Falten mit Live-Vorschau -->
     <div id="collection-overlay" class="overlay hidden">
       <div class="collection-card" role="dialog" aria-modal="true" aria-labelledby="collection-title" tabindex="-1">

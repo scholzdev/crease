@@ -571,6 +571,7 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
     if (opened) return;
     opened = true;
     overlay.classList.remove('hidden');
+    overlay.inert = false; // the main menu marks every other overlay inert, the collection included
     for (const el of behind()) el.inert = true;
     onOpen();
     window.addEventListener('keydown', onKeyDown);
