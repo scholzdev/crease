@@ -1131,15 +1131,6 @@ body.towers-locked .tool-btn[data-mode="tower"] {
   white-space: nowrap;
 }
 
-.collection-sep {
-  margin: 6px 2px 0;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
 .collection-stage {
   position: relative;
   aspect-ratio: 4 / 3;
@@ -1242,17 +1233,6 @@ body.towers-locked .tool-btn[data-mode="tower"] {
   margin-bottom: 10px;
 }
 
-.collection-badge {
-  padding: 2px 8px;
-  border: 1px solid var(--slate-blue);
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--slate-blue);
-}
-
 .collection-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1347,11 +1327,6 @@ body.towers-locked .tool-btn[data-mode="tower"] {
   }
   .collection-item-text small {
     display: none;
-  }
-  .collection-sep {
-    flex: 0 0 auto;
-    margin: 0 4px;
-    white-space: nowrap;
   }
 }
 

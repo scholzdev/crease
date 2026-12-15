@@ -55,16 +55,15 @@ const NO_INFO = { blurb: 'Für diesen Eintrag gibt es noch keine Beschreibung.',
 
 function buildEntries(towerDefs, foldDefs, kirigamiDef) {
   const ids = Object.keys(towerDefs);
-  const towerIds = [...ids.filter((id) => !towerDefs[id].extra), ...ids.filter((id) => towerDefs[id].extra)];
-  const towers = towerIds.map((id) => {
+  const towers = ids.map((id) => {
     const d = towerDefs[id];
-    return { kind: 'tower', id, name: d.name, role: d.role, cost: d.cost, stats: towerStats(d), info: TOWER_INFO[id] ?? NO_INFO, extra: !!d.extra, stage: 'turntable' };
+    return { kind: 'tower', id, name: d.name, role: d.role, cost: d.cost, stats: towerStats(d), info: TOWER_INFO[id] ?? NO_INFO, stage: 'turntable' };
   });
   const folds = [...Object.entries(foldDefs), ['kirigami', kirigamiDef]].map(([id, d]) => {
     const info = FOLD_INFO[id] ?? NO_INFO;
     const stats = [{ label: 'Kosten', value: `${d.cost} Papier` }, { label: 'Rolle', value: d.role }];
     if (info?.bonus) stats.push({ label: 'Bonus', value: info.bonus });
-    return { kind: 'fold', id, name: d.name, role: d.role, cost: d.cost, stats, info, extra: false, stage: id };
+    return { kind: 'fold', id, name: d.name, role: d.role, cost: d.cost, stats, info, stage: id };
   });
   const all = [...towers, ...folds];
   for (const e of all) if (e.info === NO_INFO) console.warn(`Sammlung: kein Text für "${e.id}" in collectionData.js`);
@@ -81,7 +80,6 @@ function detailHtml(e) {
     <h3>${e.name}</h3>
     <div class="collection-tags">
       <span class="relic-tag">${e.role}</span>
-      ${e.extra ? '<span class="collection-badge">Nur im Freien Spiel</span>' : ''}
     </div>
     <div class="collection-chips">${chips}</div>
     <p class="collection-blurb">${e.info.blurb}</p>
@@ -505,11 +503,7 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
         <span class="collection-item-text"><strong>${e.name}</strong><small>${e.role}</small></span>
         <span class="collection-item-cost">${e.cost} Papier</span>
       </button>`;
-    const rows = byTab[view.tab];
-    const extra = rows.filter((e) => e.extra);
-    listEl.innerHTML =
-      rows.filter((e) => !e.extra).map(item).join('') +
-      (extra.length ? `<div class="collection-sep">Nur im Freien Spiel</div>${extra.map(item).join('')}` : '');
+    listEl.innerHTML = byTab[view.tab].map(item).join('');
   }
 
   function showEntry() {

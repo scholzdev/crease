@@ -991,7 +991,6 @@ function towerSiteOk(def, x, z, minProgress = 0.7) {
 
 function siteBlockReason(type, col, row) {
   const def = TOWER_DEFS[type];
-  if (def.extra && !currentLevel.advancedRules) return 'Nur im Freien Spiel.';
   const { x, z } = tileToCenter(col, row);
   // Puzzles lock their towers, so only free play can add a tower after the flip exists.
   if (currentLevel.advancedRules && customFolds.some((f) => f.type === 'flip' && mirrorTileOnRoad(f, x, z))) {
@@ -1759,6 +1758,10 @@ function updateHover(clientX, clientY) {
   hoveredCrease = null;
   hoveredTowerUnit = null;
 
+  if (isModalOpen()) {
+    hideHoverInfo();
+    return;
+  }
   if (state.gameOver || isDragging) return;
 
   raycaster.setFromCamera(mouseNDC, camera);
@@ -1952,7 +1955,12 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   lastPointer.y = e.clientY;
 });
 
+// Menus, shop, collection and end screens sit over the board: the board takes no pointer input while one is open.
 window.addEventListener('pointermove', (e) => {
+  if (isModalOpen()) {
+    pointerDown = false;
+    isDragging = false;
+  }
   if (pointerDown) {
     const totalMove = Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y);
     if (totalMove > 6) {
@@ -1984,6 +1992,11 @@ window.addEventListener('pointermove', (e) => {
 
 window.addEventListener('pointerup', (e) => {
   if (!pointerDown || e.button !== 0) return;
+  if (isModalOpen()) {
+    pointerDown = false;
+    isDragging = false;
+    return;
+  }
   const wasDrag = isDragging;
   pointerDown = false;
   isDragging = false;
@@ -2018,6 +2031,7 @@ window.addEventListener('pointerup', (e) => {
 
 renderer.domElement.addEventListener('contextmenu', (e) => {
   e.preventDefault();
+  if (isModalOpen()) return;
   updateHover(e.clientX, e.clientY);
   if (hoveredTowerUnit) {
     unfoldTower(hoveredTowerUnit);
@@ -2030,6 +2044,7 @@ renderer.domElement.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
+    if (isModalOpen()) return;
     orbit.targetZoom = Math.max(0.55, Math.min(2.2, orbit.targetZoom * (e.deltaY > 0 ? 0.92 : 1.08)));
   },
   { passive: false }
@@ -3038,10 +3053,6 @@ function loadLevel(idx) {
   // Grey out dock tools this puzzle does not offer (see level.allow).
   document.querySelectorAll('.tool-btn').forEach((btn) => {
     const { mode, type } = btn.dataset;
-    if (btn.dataset.extra) {
-      btn.hidden = !currentLevel.advancedRules;
-      return;
-    }
     const list = currentLevel.allow?.[mode === 'tower' ? 'towers' : mode === 'fold' ? 'folds' : 'kirigami'];
     const matches = (entry) => (mode === 'tower' ? entry === type : mode === 'kirigami' || entry.startsWith(`${type} `));
     btn.disabled = !DEV_MODE && !!list && !list.some(matches);
@@ -3881,7 +3892,7 @@ const menu = createMenu({
     writeStored('crease_tut_done', ''); // readStored('') is falsy, so the tutorial counts as not done
     renderLevelBar();
   },
-  onOpen: () => { menuWasPaused = state.paused; state.paused = true; },
+  onOpen: () => { menuWasPaused = state.paused; state.paused = true; closeTowerPanel(); hideHoverInfo(); },
   onClose: () => { state.paused = menuWasPaused; },
 });
 

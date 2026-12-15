@@ -96,5 +96,4 @@ export const FREE_PLAY_RULES = [
   'Im Freien Spiel nutzt sich jede Falz ab. Sie hält drei Umschaltungen, beim vierten Knick reißt sie.',
   'Jede Falz kostet 25% mehr pro bereits vorhandener Falz.',
   'Beim Entfernen gibt es nur 50% des bezahlten Preises zurück.',
-  'Gratwächter, Klappmaul und Tacker gibt es nur im Freien Spiel.',
 ];
