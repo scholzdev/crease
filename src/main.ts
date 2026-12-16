@@ -1,4 +1,10 @@
 import * as THREE from 'three';
+import { createRoadStrip, type RoadStrip } from './roadStrip.ts';
+import {
+  recordTowerTypeKill,
+  getTowerTypeDmgMult,
+  getTowerTypeRateMult,
+} from './towerProgression.ts';
 import {
   createPaperGrainTexture,
   createWashiBumpTexture,
@@ -55,6 +61,7 @@ import type {
   FxRing, LaserBeam, Confetti, Placed, InkBlotch, RoadSegment, HoveredTile, GameState, MaterialHolder, CreaseLine, NewFold,
 } from './types.ts';
 import { t, translateDom } from './i18n.ts';
+import { addMasteryKill, saveMastery, resetMastery, masteryDamageMult, masteryRangeMult, masteryText } from './mastery.ts';
 
 translateDom();
 
@@ -392,6 +399,7 @@ const { deskTex, washiBumpTex } = loadStudioTextures(() => {
   if (boardBotTex) boardBotTex.dispose();
   boardTopTex = createBoardTopTexture(currentLevel.roadPoints, BOARD_SIZE);
   boardBotTex = createBoardBottomTexture(currentLevel.roadPoints, BOARD_SIZE);
+  rebuildRoadStrip();
   paperTopMat.map = boardTopTex;
   paperTopMat.bumpMap = washiBumpTex;
   paperTopMat.bumpScale = 0.14;
@@ -537,8 +545,10 @@ function updatePaperGeometry() {
     topArr[i + 1] = p.y;
     topArr[i + 2] = p.z;
 
+    // Evaluate underside at true negative thickness so 180° flips invert cleanly with zero Z-fighting
+    evaluatePointThroughFolds(bx, -0.028, bz, p);
     botArr[i] = p.x;
-    botArr[i + 1] = p.y - 0.055;
+    botArr[i + 1] = p.y;
     botArr[i + 2] = p.z;
   }
   topGeo.attributes.position.needsUpdate = true;
@@ -592,6 +602,8 @@ function updatePaperGeometry() {
     }
     posAttr.needsUpdate = true;
   }
+
+  roadStrip?.update(evalStripPoint);
 }
 
 // ============================================================
@@ -731,35 +743,60 @@ function foldLineKey(type: FoldType, c: FoldCandidate) {
   return `${type} ${line}`;
 }
 
-// Build list of all snapable candidate fold lines on the 6x6 board
+// Build list of all snapable candidate fold lines on the board (horizontal, vertical & full 45° diagonals everywhere)
 function getCandidateLines(foldType: FoldType) {
   const lines: FoldCandidate[] = [];
+  const s = Math.SQRT1_2;
+  const H = BOARD_SIZE / 2; // 8 for 8x8 board
+
+  const pushDiagonalSum = (k: number) => {
+    // x + z = k clipped to [-H, H] x [-H, H]
+    const x1 = Math.max(-H, k - H);
+    const x2 = Math.min(H, k + H);
+    const a = new THREE.Vector2(x1, k - x1);
+    const b = new THREE.Vector2(x2, k - x2);
+    const px = (a.x + b.x) * 0.5;
+    const pz = (a.y + b.y) * 0.5;
+    const sign = k < 0 ? -1 : 1;
+    lines.push({ a, b, px, pz, nx: sign * s, nz: sign * s, label: `D+(${k})` });
+  };
+
+  const pushDiagonalDiff = (k: number) => {
+    // x - z = k clipped to [-H, H] x [-H, H]
+    const x1 = Math.max(-H, k - H);
+    const x2 = Math.min(H, k + H);
+    const a = new THREE.Vector2(x1, x1 - k);
+    const b = new THREE.Vector2(x2, x2 - k);
+    const px = (a.x + b.x) * 0.5;
+    const pz = (a.y + b.y) * 0.5;
+    const sign = k < 0 ? -1 : 1;
+    lines.push({ a, b, px, pz, nx: sign * s, nz: -sign * s, label: `D-(${k})` });
+  };
+
   if (foldType === 'pleat') {
-    [-2, 0, 2].forEach((x) =>
-      lines.push({ a: new THREE.Vector2(x, -6), b: new THREE.Vector2(x, 6), px: x, pz: 0, nx: 1, nz: 0, label: `V(${x})` })
-    );
-    [-2, 0, 2].forEach((z) =>
-      lines.push({ a: new THREE.Vector2(-6, z), b: new THREE.Vector2(6, z), px: 0, pz: z, nx: 0, nz: 1, label: `H(${z})` })
-    );
+    for (let v = -(H - 4); v <= H - 4; v += 2) {
+      lines.push({ a: new THREE.Vector2(v, -H), b: new THREE.Vector2(v, H), px: v, pz: 0, nx: 1, nz: 0, label: `V(${v})` });
+      lines.push({ a: new THREE.Vector2(-H, v), b: new THREE.Vector2(H, v), px: 0, pz: v, nx: 0, nz: 1, label: `H(${v})` });
+    }
+    for (let k = -(H - 2); k <= H - 2; k += 2) {
+      pushDiagonalSum(k);
+      pushDiagonalDiff(k);
+    }
     return lines.filter((c) => isOffered('folds', foldLineKey(foldType, c)));
   }
 
-  // Wall & Flip: all 5 vertical lines, all 5 horizontal lines, and all 4 corner diagonals!
-  [-4, -2, 0, 2, 4].forEach((x) => {
-    const nx = x <= 0 ? -1 : 1; // fold outer/smaller side
-    lines.push({ a: new THREE.Vector2(x, -6), b: new THREE.Vector2(x, 6), px: x, pz: 0, nx, nz: 0 });
-  });
-  [-4, -2, 0, 2, 4].forEach((z) => {
-    const nz = z <= 0 ? -1 : 1;
-    lines.push({ a: new THREE.Vector2(-6, z), b: new THREE.Vector2(6, z), px: 0, pz: z, nx: 0, nz });
-  });
+  // Wall & Flip: all interior vertical & horizontal lines, and ALL 45° diagonals across the entire board!
+  for (let v = -(H - 2); v <= H - 2; v += 2) {
+    const sign = v <= 0 ? -1 : 1;
+    lines.push({ a: new THREE.Vector2(v, -H), b: new THREE.Vector2(v, H), px: v, pz: 0, nx: sign, nz: 0 });
+    lines.push({ a: new THREE.Vector2(-H, v), b: new THREE.Vector2(H, v), px: 0, pz: v, nx: 0, nz: sign });
+  }
 
-  // 4 corner diagonals
-  const s = Math.SQRT1_2;
-  lines.push({ a: new THREE.Vector2(-6, 0), b: new THREE.Vector2(0, -6), px: -3, pz: -3, nx: -s, nz: -s });
-  lines.push({ a: new THREE.Vector2(0, -6), b: new THREE.Vector2(6, 0), px: 3, pz: -3, nx: s, nz: -s });
-  lines.push({ a: new THREE.Vector2(-6, 0), b: new THREE.Vector2(0, 6), px: -3, pz: 3, nx: -s, nz: s });
-  lines.push({ a: new THREE.Vector2(0, 6), b: new THREE.Vector2(6, 0), px: 3, pz: 3, nx: s, nz: s });
+  for (let k = -(2 * H - 4); k <= 2 * H - 4; k += 2) {
+    pushDiagonalSum(k);
+    pushDiagonalDiff(k);
+  }
+
   return lines.filter((c) => isOffered('folds', foldLineKey(foldType, c)));
 }
 
@@ -815,6 +852,22 @@ function rebuildRoadData(points: THREE.Vector2[]) {
   }
 }
 rebuildRoadData(currentLevel.roadPoints);
+
+// Real 3D folded-paper road ribbon; follows the folds via updatePaperGeometry.
+let roadStrip: RoadStrip | null = null;
+function evalStripPoint(x: number, y: number, z: number, out: THREE.Vector3) {
+  evaluatePointThroughFolds(x, y, z, out);
+}
+function rebuildRoadStrip() {
+  if (roadStrip) {
+    scene.remove(roadStrip.group);
+    roadStrip.dispose();
+  }
+  roadStrip = createRoadStrip(currentLevel.roadPoints);
+  scene.add(roadStrip.group);
+  roadStrip.update(evalStripPoint);
+}
+rebuildRoadStrip();
 
 function sampleRoadFlat(dist: number) {
   const d = Math.max(0, Math.min(dist, totalRoadLength));
@@ -958,35 +1011,74 @@ function placeKirigamiCut(col: number, row: number) {
 
   const { x, z } = tileToCenter(col, row);
 
-  // Build crisp 3D Kirigami folded pop-up U-pedestal + dark cutout recess underneath!
+  // Build crisp 3D Kirigami Pop-Up Card pedestal: vermilion cut-outline, indigo recess & gold-creased paper stage
   const group = new THREE.Group();
-  const topPlate = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.07, 1.58), mats.whitePaper);
+
+  // 1. Indigo-shaded cutout recess with subtle inner shadow frame
+  const recess = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.62, 1.62),
+    new THREE.MeshStandardMaterial({ color: 0x223044, roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide })
+  );
+  recess.rotation.x = -Math.PI / 2;
+  recess.position.y = 0.032;
+  group.add(recess);
+
+  // 2. Vermilion dashed scissor-cut line around the opening (Kirigami signature)
+  const cutPts = [
+    new THREE.Vector3(-0.84, 0.042, -0.84),
+    new THREE.Vector3(0.84, 0.042, -0.84),
+    new THREE.Vector3(0.84, 0.042, 0.84),
+    new THREE.Vector3(-0.84, 0.042, 0.84),
+    new THREE.Vector3(-0.84, 0.042, -0.84),
+  ];
+  const cutGeo = new THREE.BufferGeometry().setFromPoints(cutPts);
+  const cutLine = new THREE.Line(
+    cutGeo,
+    new THREE.LineDashedMaterial({ color: 0xb85346, dashSize: 0.16, gapSize: 0.1 })
+  );
+  cutLine.computeLineDistances();
+  group.add(cutLine);
+
+  // 3. Pop-up paper bridge (top platform + twin angled support folds + Kinpaku gold crease trim)
+  const topPlate = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.06, 1.56), mats.whitePaper);
   topPlate.position.y = 1.15;
   topPlate.castShadow = true;
   topPlate.receiveShadow = true;
   group.add(topPlate);
 
-  const legA = new THREE.Mesh(new THREE.BoxGeometry(1.58, 1.15, 0.07), mats.creamPaper);
-  legA.position.set(0, 0.575, -0.76);
+  const goldTrim = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.025, 0.04), mats.goldFoil);
+  goldTrim.position.set(0, 1.18, -0.76);
+  group.add(goldTrim);
+  const goldTrimB = goldTrim.clone();
+  goldTrimB.position.z = 0.76;
+  group.add(goldTrimB);
+
+  const legA = new THREE.Mesh(new THREE.BoxGeometry(1.56, 1.15, 0.06), mats.creamPaper);
+  legA.position.set(0, 0.575, -0.75);
   legA.castShadow = true;
+  legA.receiveShadow = true;
   group.add(legA);
 
-  const legB = new THREE.Mesh(new THREE.BoxGeometry(1.58, 1.15, 0.07), mats.creamPaper);
-  legB.position.set(0, 0.575, 0.76);
+  const legB = new THREE.Mesh(new THREE.BoxGeometry(1.56, 1.15, 0.06), mats.creamPaper);
+  legB.position.set(0, 0.575, 0.75);
   legB.castShadow = true;
+  legB.receiveShadow = true;
   group.add(legB);
 
-  const recess = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.52, 1.52),
-    new THREE.MeshBasicMaterial({ color: 0x252834, side: THREE.DoubleSide })
-  );
-  recess.rotation.x = -Math.PI / 2;
-  recess.position.y = 0.035;
-  group.add(recess);
+  // Pop-up spring-in animation handled cleanly via initial scale
+  group.scale.y = 0.08;
+  const popStart = performance.now();
+  const animPop = () => {
+    const t = Math.min(1, (performance.now() - popStart) / 260);
+    const ease = 1 - Math.pow(1 - t, 3);
+    group.scale.y = 0.08 + 0.92 * ease;
+    if (t < 1) requestAnimationFrame(animPop);
+  };
+  requestAnimationFrame(animPop);
 
   scene.add(group);
   kirigamiTiles.set(key, { col, row, x, z, mesh: group });
-  spawnConfetti(new THREE.Vector3(x, 0.4, z), 0xfaf6ec, 8);
+  spawnConfetti(new THREE.Vector3(x, 0.45, z), 0xd4ad5a, 10);
   playPaperFoldSound(false);
   showToast(t('Kirigami-Podest hochgezogen! (+55% Range & Piercing für Mörser)'));
   updateUI();
@@ -1029,7 +1121,7 @@ function siteBlockReason(type: TowerKey, col: number, row: number) {
 
 function towerDamageMults(t: Tower, tileKey: string, onGoldWing: boolean) {
   return {
-    lvlMult: 1 + (t.level - 1) * 0.4,
+    lvlMult: (1 + (t.level - 1) * 0.4) * masteryDamageMult(t.type),
     sealMult: (goldSealTiles.has(tileKey) ? 1.5 : 1) * (onGoldWing ? 1.5 : 1),
   };
 }
@@ -1189,7 +1281,7 @@ function upgradeTower(tower: Tower, ink: InkKey | null = null) {
   }
   const cost = UPGRADE_COST[tower.level];
   if (!DEV_MODE && state.gold < cost) {
-    showToast(t('{n} more Paper needed for Lv {lv}.', { n: cost - state.gold, lv: tower.level + 1 }));
+    showToast(t('Es fehlen {n} Papier für Lv {lv}.', { n: cost - state.gold, lv: tower.level + 1 }));
     return;
   }
   if (!DEV_MODE) state.gold -= cost;
@@ -1341,9 +1433,16 @@ function toggleCustomFold(index: number) {
     if (f.uses >= foldMaxUses()) showToast(t('Falz ausgeleiert: der nächste Knick reißt sie!'));
   }
 
-  f.active = !f.active;
-  f.cooldown = owns('practiced-hand') ? (f.type === 'flip' ? 2.4 : 0.8) : f.type === 'flip' ? 3.2 : 1.1;
-  if (f.type === 'flip') f.stampFired = false;
+  if (f.type === 'flip') {
+    // Klapp-Stempel: always triggers a crisp stamp cycle (close -> hold -> auto-reopen)
+    if (f.active) return;
+    f.active = true;
+    f.stampFired = false;
+    f.stampCd = 0;
+  } else {
+    f.active = !f.active;
+  }
+  f.cooldown = owns('practiced-hand') ? (f.type === 'flip' ? 2.8 : 0.8) : f.type === 'flip' ? 3.8 : 1.1;
   playPaperFoldSound(f.type === 'flip');
   // Snap-Salvo Relic: only triggers when game is NOT paused (prevents paused infinite-kill exploit!)
   if (state.relics.has('snapSalvo') && !state.paused && state.waveActive) {
@@ -1799,7 +1898,16 @@ function damageEnemy(e: Enemy, amount: number, source: Tower | null = null) {
 
   if (e.hp <= 0) {
     e.dead = true;
-    if (source) source.kills = (source.kills || 0) + 1;
+    if (source) {
+      source.kills = (source.kills || 0) + 1;
+      const lv = addMasteryKill(source.type);
+      if (lv) showToast(t('{name} erreicht Meisterschaft Lv {lv}!', { name: t(TOWER_DEFS[source.type].name), lv }));
+      const runLv = recordTowerTypeKill(source.type);
+      if (runLv) {
+        const pct = Math.round((getTowerTypeDmgMult(source.type) - 1) * 100);
+        showToast(t('{name} erreicht Run-Lv {lv}! (+{pct}% DMG)', { name: t(TOWER_DEFS[source.type].name), lv: runLv, pct }));
+      }
+    }
     removeEnemyVisuals(e);
     const baseReward = e.isScorpion ? 65 : e.isBoss ? 45 : 14;
     state.gold += Math.round(baseReward * (state.relics.has('paperBonus') ? 1.25 : 1) * (e.inkGold || 1) * (e.paperBonus || 1));
@@ -1865,7 +1973,7 @@ function updateHover(clientX: number, clientY: number) {
         inspectedUnit = true;
         hoveredTowerUnit = tower;
         const boosted = !!tower.wallBoost;
-        const effRange = tower.def.range * (boosted ? 1.75 : 1.0);
+        const effRange = tower.def.range * (boosted ? 1.75 : 1.0) * masteryRangeMult(tower.type);
         if (tower === panelTower) hideHoverInfo();
         else showTowerHoverInfo(tower.type, boosted, tower);
         rangeRing.position.set(tower.worldPos.x, 0.06, tower.worldPos.z);
@@ -2470,14 +2578,15 @@ tutSkipBtn.addEventListener('click', () => {
 let dockHoverActive = false;
 
 // Displayed stats of a tower type at a level; towerObj (optional) adds its tile bonuses. Shared by hover info and tower panel.
-function towerStats(d: TowerDef, lvl: number, towerObj: Tower | null = null, boosted = false) {
+function towerStats(type: TowerKey, lvl: number, towerObj: Tower | null = null, boosted = false) {
+  const d = TOWER_DEFS[type];
   const tileKey = towerObj ? `${towerObj.col},${towerObj.row}` : '';
   const tBiome = towerObj ? getTileBiome(towerObj.col, towerObj.row) : 'cream';
   const onGoldWing = tBiome === 'gold';
   const onGold = !!towerObj && (goldSealTiles.has(tileKey) || onGoldWing);
   const onVellum = tBiome === 'vellum';
   const onKirigami = !!towerObj && kirigamiTiles.has(tileKey);
-  const lvlMult = 1 + (lvl - 1) * 0.4;
+  const lvlMult = (1 + (lvl - 1) * 0.4) * masteryDamageMult(type);
   const rateMult = (1 + (lvl - 1) * 0.15) * (onGoldWing ? 1.45 : 1);
   const sealMult = (towerObj && goldSealTiles.has(tileKey) ? 1.5 : 1) * (onGoldWing ? 1.5 : 1);
   const dmg = Math.round(d.damage * lvlMult * sealMult * (boosted ? 1.38 : 1));
@@ -2486,7 +2595,7 @@ function towerStats(d: TowerDef, lvl: number, towerObj: Tower | null = null, boo
     dmg,
     rate,
     dps: Math.round(dmg * rate),
-    rng: d.range * (boosted ? (onKirigami ? 1.55 : 1.75) : 1),
+    rng: d.range * (boosted ? (onKirigami ? 1.55 : 1.75) : 1) * masteryRangeMult(type),
     snapDmg: d.snap ? Math.round(d.snap.damage * lvlMult * sealMult) : 0,
     onGold,
     onVellum,
@@ -2499,7 +2608,7 @@ function showTowerHoverInfo(type: TowerKey, boosted = false, towerObj: Tower | n
   const d = TOWER_DEFS[type];
   if (!d) return;
   const lvl = towerObj ? towerObj.level : 1;
-  const { dmg, rate, dps, rng: range, onGold, onVellum, onKirigami, snapDmg } = towerStats(d, lvl, towerObj, boosted);
+  const { dmg, rate, dps, rng: range, onGold, onVellum, onKirigami, snapDmg } = towerStats(type, lvl, towerObj, boosted);
   const rng = range.toFixed(1);
   const biomeTag = (onVellum ? ` · ${t('Pergament')}` : onKirigami ? ' · Kirigami' : onGold ? ' ★' : '') + (towerObj?.dormant ? ` · ${t('RUHT')}` : '');
   const rotHint = towerObj ? ` · ${t('Klick = Details')} · ${t('[R] Drehen (+35% DMG & +20% Reichw. im Front-Kegel)')}` : ` · ${t('[R] Drehen (+35% DMG & +20% Reichw. im Front-Kegel)')}`;
@@ -2560,7 +2669,7 @@ function closeTowerPanel() {
 function updateTowerPanel() {
   const t = panelTower!; // only called while a panel is open
   const locked = currentLevel.lockTowers && !DEV_MODE;
-  const key = [t.level, state.gold, t.kills || 0, !!t.wallBoost, !!t.dormant, t.currentSide, locked, t.ink].join('|');
+  const key = [t.level, state.gold, t.kills || 0, masteryText(t.type).head, !!t.wallBoost, !!t.dormant, t.currentSide, locked, t.ink].join('|');
   if (key !== panelKey) {
     panelKey = key;
     renderTowerPanel(t, locked);
@@ -2581,8 +2690,8 @@ function updateTowerPanel() {
 function renderTowerPanel(tw: Tower, locked: boolean) {
   const d = tw.def;
   const boosted = !!tw.wallBoost;
-  const now = towerStats(d, tw.level, tw, boosted);
-  const next = tw.level < 3 ? towerStats(d, tw.level + 1, tw, boosted) : null;
+  const now = towerStats(tw.type, tw.level, tw, boosted);
+  const next = tw.level < 3 ? towerStats(tw.type, tw.level + 1, tw, boosted) : null;
   const tags = [
     boosted && !now.onKirigami && t('90°-Wand-Boost'),
     now.onKirigami && t('Kirigami-Podest'),
@@ -2601,6 +2710,7 @@ function renderTowerPanel(tw: Tower, locked: boolean) {
       row('DPS', now.dps, next && `→ ${next.dps}`);
   const cost = UPGRADE_COST[tw.level];
   const short = !DEV_MODE && next && state.gold < cost;
+  const mast = masteryText(tw.type);
   const pips = [1, 2, 3].map((n) => `<i class="tp-pip ${n <= tw.level ? 'on' : ''}"></i>`).join('');
   towerPanelEl.innerHTML = `
     <div class="tp-head">
@@ -2608,6 +2718,7 @@ function renderTowerPanel(tw: Tower, locked: boolean) {
       <button type="button" class="tp-close" data-act="close" aria-label="${t('Schließen')}">✕</button>
     </div>
     <div class="tp-level">${pips}<span>${t('Lv {lv} von 3', { lv: tw.level })}</span></div>
+    <div class="tp-tags"><span>${mast.head}</span><span>${mast.bonus}</span></div>
     ${tags.length ? `<div class="tp-tags">${tags.map((x) => `<span>${x}</span>`).join('')}</div>` : ''}
     <div class="tp-stats">
       ${stats}
@@ -2781,7 +2892,7 @@ document.querySelectorAll<HTMLButtonElement>('.tool-btn').forEach((btn) => {
 
   if (state.toolMode === 'fold') {
       if (state.toolType === 'wall') advanceTutorial(1);
-      showToast(t('Click a grid line on the paper for {name}!', { name: t(FOLD_TOOL_DEFS[state.toolType as FoldType].name) }));
+      showToast(t('Klicke eine Gitterlinie auf dem Papier für {name}!', { name: t(FOLD_TOOL_DEFS[state.toolType as FoldType].name) }));
     } else if (state.toolMode === 'kirigami') {
       showToast(t('Klicke ein Feld (auch mit Turm!), um ein 1×1 Kirigami-Podest auszuschneiden!'));
     }
@@ -3081,6 +3192,7 @@ function openRewardDraft(firstSolve: boolean) {
 }
 
 function showEndScreen(victory: boolean) {
+  saveMastery();
   if (victory && tut.active && tut.step === 3) {
     solvedLevels.add(currentLevel.id);
     saveProgress();
@@ -3173,6 +3285,7 @@ function loadLevel(idx: number) {
   if (boardBotTex) boardBotTex.dispose();
   boardTopTex = createBoardTopTexture(currentLevel.roadPoints, BOARD_SIZE);
   boardBotTex = createBoardBottomTexture(currentLevel.roadPoints, BOARD_SIZE);
+  rebuildRoadStrip();
   paperTopMat.map = boardTopTex;
   paperTopMat.bumpMap = washiBumpTex;
   paperTopMat.bumpScale = 0.14;
@@ -3306,57 +3419,90 @@ function animate() {
 
     const target = f.active ? 1 : 0;
     if (Math.abs(target - f.progress) > 0.001) {
-      f.progress += (target - f.progress) * Math.min(1, rawDt * 8.5);
-      if (Math.abs(target - f.progress) < 0.002) f.progress = target;
+      if (f.type === 'flip') {
+        // Linear time progression — foldEngine applies the tactile S-curve page-turn ease + arch
+        const step = rawDt * 2.4;
+        f.progress = target > f.progress ? Math.min(target, f.progress + step) : Math.max(target, f.progress - step);
+      } else {
+        f.progress += (target - f.progress) * Math.min(1, rawDt * 8.5);
+        if (Math.abs(target - f.progress) < 0.002) f.progress = target;
+      }
       foldsMoved = true;
     }
 
-    // 180° Flip Stamp impact (shared global 9s stamp cooldown prevents 3-flip spam cheese!) + Rorschach Transfer!
-    // Pause gates go on the trigger, not on damageEnemy, so one-shot hits are not used up while paused.
-    if (f.type === 'flip' && f.active && f.progress > 0.88 && !f.stampFired && !state.paused) {
+    // 180° Klapp-Stempel: crisp close -> stamp impact (Rorschach + squash + flip underside bugs up) -> brief hold -> auto-reopen!
+    if (f.type === 'flip' && f.active && f.progress >= 0.92 && !f.stampFired) {
       f.stampFired = true;
+      f.stampCd = 0.72; // hold pressed briefly for tactile stamp feel, then auto-reopen
 
-      // Rorschach Ink Mirror Transfer across the 180° crease!
-      let mirroredInk = 0;
-      const newBlotches = [];
-      for (const b of inkBlotches) {
-        if (b.isRorschach || b.stampedBy.has(f.id) || b.age > b.dur * 0.85) continue;
-        const d = (b.x - f.px) * f.nx + (b.z - f.pz) * f.nz;
-        if (Math.abs(d) <= (f.flapSpan || 4.0) + 0.5) {
-          const mx = b.x - 2 * d * f.nx;
-          const mz = b.z - 2 * d * f.nz;
-          if (Math.abs(mx) <= 5.8 && Math.abs(mz) <= 5.8) {
-            b.stampedBy.add(f.id);
-            newBlotches.push({ mx, mz, side: b.side, ink: b.ink, tower: b.tower });
-            mirroredInk++;
+      if (!state.paused) {
+        // Rorschach Ink Mirror Transfer across the 180° crease!
+        let mirroredInk = 0;
+        const newBlotches = [];
+        for (const b of inkBlotches) {
+          if (b.isRorschach || b.stampedBy.has(f.id) || b.age > b.dur * 0.85) continue;
+          const d = (b.x - f.px) * f.nx + (b.z - f.pz) * f.nz;
+          if (Math.abs(d) <= (f.flapSpan || 4.0) + 0.5) {
+            const mx = b.x - 2 * d * f.nx;
+            const mz = b.z - 2 * d * f.nz;
+            if (Math.abs(mx) <= 5.8 && Math.abs(mz) <= 5.8) {
+              b.stampedBy.add(f.id);
+              newBlotches.push({ mx, mz, side: b.side, ink: b.ink, tower: b.tower });
+              mirroredInk++;
+            }
+          }
+        }
+        newBlotches.forEach((nb) => spawnInkBlotch(nb.mx, nb.mz, nb.side, true, nb.ink, nb.tower));
+        if (mirroredInk > 0) {
+          showToast(t('Rorschach-Abdruck! {n}× nasse Tinte an die Spiegelstelle gestempelt!', { n: mirroredInk }));
+        }
+
+        const span = f.flapSpan || 4.0;
+        const hitCenter = new THREE.Vector3();
+        evaluatePointThroughFolds(f.px - f.nx * Math.min(2.0, span * 0.5), 0.08, f.pz - f.nz * Math.min(2.0, span * 0.5), hitCenter);
+        spawnShockRing(hitCenter, 0xd4ad5a, Math.min(3.6, span * 0.9));
+
+        // Pull any underside bugs in the stamp zone onto the top side permanently!
+        let flippedUp = 0;
+        enemies.forEach((e) => {
+          if (e.dead || e.side !== 'bottom') return;
+          const flat = sampleRoadFlat(e.dist);
+          const d = (flat.x - f.px) * f.nx + (flat.y - f.pz) * f.nz;
+          if (Math.abs(d) <= span + 0.35) {
+            e.side = 'top';
+            flippedUp++;
+          }
+        });
+
+        if (state.globalStampCd <= 0) {
+          state.globalStampCd = 6.0;
+          const stampDmg = state.relics.has('heavyCardstock') ? 65 : 30;
+          const stampStun = state.relics.has('heavyCardstock') ? 1.6 : 0.85;
+          let hits = 0;
+          enemies.forEach((e) => {
+            if (e.dead || e.isFlying) return;
+            const flat = sampleRoadFlat(e.dist);
+            const d = (flat.x - f.px) * f.nx + (flat.y - f.pz) * f.nz;
+            if (d <= 0.25 && d >= -(span + 0.25)) {
+              damageEnemy(e, stampDmg);
+              e.stunTimer = Math.max(e.stunTimer, stampStun);
+              hits++;
+            }
+          });
+          if (hits > 0 || flippedUp > 0) {
+            showToast(t('Stamp hit! {n} Beetles squashed', { n: hits + flippedUp }));
           }
         }
       }
-      newBlotches.forEach((nb) => spawnInkBlotch(nb.mx, nb.mz, nb.side, true, nb.ink, nb.tower));
-      if (mirroredInk > 0) {
-        showToast(t('Rorschach print! {n}× wet ink stamped at the mirror spot!', { n: mirroredInk }));
-      }
+    }
 
-      if (state.globalStampCd <= 0) {
-        state.globalStampCd = 9.0;
-        const stampDmg = state.relics.has('heavyCardstock') ? 65 : 30;
-        const stampStun = state.relics.has('heavyCardstock') ? 1.6 : 0.85;
-        const span = f.flapSpan || 4.0;
-        const hitCenter = new THREE.Vector3();
-        evaluatePointThroughFolds(f.px - f.nx * Math.min(2.0, span * 0.5), 0.06, f.pz - f.nz * Math.min(2.0, span * 0.5), hitCenter);
-        spawnShockRing(hitCenter, 0xb85346, Math.min(3.6, span * 0.9));
-        let hits = 0;
-        enemies.forEach((e) => {
-          if (e.dead || e.isFlying) return;
-          const flat = sampleRoadFlat(e.dist);
-          const d = (flat.x - f.px) * f.nx + (flat.y - f.pz) * f.nz;
-          if (d <= 0.25 && d >= -(span + 0.25)) {
-            damageEnemy(e, stampDmg);
-            e.stunTimer = Math.max(e.stunTimer, stampStun);
-            hits++;
-          }
-        });
-        if (hits > 0) showToast(t('Stamp hit! {n} Beetles squashed', { n: hits }));
+    // Auto-reopen after brief stamp press
+    if (f.type === 'flip' && f.active && f.stampFired) {
+      f.stampCd -= rawDt;
+      if (f.stampCd <= 0) {
+        f.active = false;
+        playPaperFoldSound(false);
+        cdChanged = true;
       }
     }
   }
@@ -3422,7 +3568,7 @@ function animate() {
     const fade = b.age > b.dur * 0.7 ? 1 - (b.age - b.dur * 0.7) / (b.dur * 0.3) : 1;
     b.mainDisc.material.opacity = 0.76 * fade;
     b.goldCoreDisc.material.opacity = 0.82 * fade;
-    const flatY = b.side === 'bottom' ? -0.03 : 0.048;
+    const flatY = b.side === 'bottom' ? -0.03 : 0.068; // above the 0.065 road ribbon
     evaluatePointThroughFolds(b.x, flatY, b.z, _evalPos, _evalQuat);
     b.mesh.position.copy(_evalPos);
     b.mesh.quaternion.copy(_evalQuat);
@@ -3453,6 +3599,7 @@ function animate() {
       }
     } else if (state.glidersRemaining <= 0 && enemies.length === 0) {
       state.waveActive = false;
+      saveMastery();
       state.waveIndex++;
       state.gold += 55;
       // Auto-unfold Random Multi-Paper Wings on random sides in Free Play!
@@ -3666,6 +3813,20 @@ function animate() {
       }
     }
 
+    // Uphill / downhill paper slope physics: climbing folded paper slows bugs (min 0.55×), sliding down speeds them up (max 1.35×)
+    if (!e.isFlying && customFolds.length > 0) {
+      const flatAhead = sampleRoadFlat(e.dist + 0.2);
+      evaluatePointThroughFolds(flatNow.x, 0.02, flatNow.y, _evalPos);
+      const yNow = _evalPos.y;
+      evaluatePointThroughFolds(flatAhead.x, 0.02, flatAhead.y, _evalPos);
+      const slope = (_evalPos.y - yNow) / 0.2;
+      if (slope > 0.08) {
+        speedMult *= Math.max(0.55, 1 - slope * 0.45);
+      } else if (slope < -0.08) {
+        speedMult *= Math.min(1.35, 1 + Math.abs(slope) * 0.35);
+      }
+    }
+
     e.lastSpeedMult = speedMult;
     e.dist += e.baseSpeed * speedMult * dt;
     if (e.dist >= totalRoadLength) {
@@ -3680,7 +3841,7 @@ function animate() {
 
     const posFlat = sampleRoadFlat(e.dist);
     const aheadFlat = sampleRoadFlat(e.dist + 0.15);
-    const flatY = e.isUnderside ? -0.045 : 0.04;
+    const flatY = e.isUnderside ? -0.045 : 0.075; // stands on top of the 0.065 ribbon
     evaluatePointThroughFolds(posFlat.x, flatY, posFlat.y, e.worldPos, _evalQuat);
     evaluatePointThroughFolds(aheadFlat.x, flatY, aheadFlat.y, _aheadPos);
 
@@ -3810,7 +3971,7 @@ function animate() {
     if (tw.cooldown > 0 || enemies.length === 0) return;
 
     const wallRangeUpgrade = wallBoost ? getUpgradeValue('falz-scharfe-kante', 'wallRangeMult', 1) : 1;
-    const effRange = tw.def.range * (wallBoost ? (hasKirigami ? 1.55 : 1.75) : 1.0) * wallRangeUpgrade;
+    const effRange = tw.def.range * (wallBoost ? (hasKirigami ? 1.55 : 1.75) : 1.0) * wallRangeUpgrade * masteryRangeMult(tw.type);
     const towerFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(tw.mesh.quaternion).normalize();
     const coneHalfDeg = 56 + getUpgradeValue('gold-fokus-meister', 'frontFocusAngleBonusDeg', 0);
     const coneDotMin = Math.cos((coneHalfDeg * Math.PI) / 180);
@@ -3853,9 +4014,11 @@ function animate() {
       const neighborMult = hasNeighbor ? getUpgradeValue('gold-meister-falter', 'adjacentFireRateMult', 1.2) : 1;
       const onFlip = customFolds.some((f) => f.type === 'flip' && f.progress >= 0.5 && inFoldRegion(f, tw.x, tw.z));
       const flipMult = onFlip ? getUpgradeValue('falz-origami-spiegel', 'flipDmgMult', 1) : 1;
-      const rateMult = (1 + (tw.level - 1) * 0.15) * (onGoldWing ? 1.45 : 1) * neighborMult;
+      const typeDmgMult = getTowerTypeDmgMult(tw.type);
+      const typeRateMult = getTowerTypeRateMult(tw.type);
+      const rateMult = (1 + (tw.level - 1) * 0.15) * (onGoldWing ? 1.45 : 1) * neighborMult * typeRateMult;
       if (tw.type === 'prism') {
-        const dmg = Math.round(tw.def.damage * lvlMult * sealMult * frontMult * flipMult * (wallBoost ? 1.38 : 1));
+        const dmg = Math.round(tw.def.damage * lvlMult * typeDmgMult * sealMult * frontMult * flipMult * (wallBoost ? 1.38 : 1));
         firePrismLaser(tw, best, dmg);
       } else {
         const origDmg = tw.def.damage;
@@ -3863,7 +4026,7 @@ function animate() {
         const inkSplashUpgrade = tw.type === 'ink' ? getUpgradeValue('tinte-zinnober', 'inkSplashMult', 1) : 1;
         tw.def = {
           ...tw.def,
-          damage: Math.round(origDmg * lvlMult * sealMult * frontMult * flipMult),
+          damage: Math.round(origDmg * lvlMult * typeDmgMult * sealMult * frontMult * flipMult),
           splash: (bestInCone && tw.type === 'ink' ? origSplash * 1.25 : origSplash) * inkSplashUpgrade,
         };
         fireProjectile(tw, best, wallBoost, wallDir);
@@ -4076,6 +4239,7 @@ const menu = createMenu({
     saveProgress();
     resetShop();
     resetRunUpgrades();
+    resetMastery();
     applyBoardPaper(activePaper());
     renderLevelBar();
     selectLevel(0);
@@ -4095,6 +4259,7 @@ const menu = createMenu({
     saveProgress();
     resetShop();
     resetRunUpgrades();
+    resetMastery();
     applyBoardPaper(activePaper());
     writeStored('crease_tut_done', ''); // readStored('') is falsy, so the tutorial counts as not done
     renderLevelBar();

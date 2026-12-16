@@ -66,7 +66,7 @@ export const EN_DATA: Record<string, string> = {
   'GOLD-SIEGEL': 'GOLD SEAL',
   'FALZ-MODIFIER': 'FOLD MODIFIER',
   'Scharfe Kante': 'Sharp Edge',
-  'Türme auf 90°-Wänden erhalten +30% Reichweite': 'Towers on 90° Walls gain +30% range',
+  'Türme auf 90°-Wänden erhalten +10% Reichweite': 'Towers on 90° Walls gain +10% range',
   'Feder-Knick': 'Feather Crease',
   'Käfer auf Pleat-Feldern sind 25% langsamer': 'Beetles on Pleat tiles are 25% slower',
   'Origami-Spiegel': 'Origami Mirror',
@@ -86,7 +86,7 @@ export const EN_DATA: Record<string, string> = {
   'Kintsugi-Gold': 'Kintsugi Gold',
   'Prägt 2 Gold-Felder (+50% DMG für Türme darauf)': 'Stamps 2 gold tiles (+50% DMG for Towers on them)',
   'Fokus-Meister': 'Focus Master',
-  'Front-Fokus +30° breiter & +55% statt +35% DMG': 'Front focus +30° wider & +55% instead of +35% DMG',
+  'Front-Fokus +10° breiter & +45% statt +35% DMG': 'Front focus +10° wider & +45% instead of +35% DMG',
   'Meister-Falter': 'Master Folder',
   'Benachbarte Türme schießen +20% schneller': 'Neighboring Towers fire +20% faster',
 

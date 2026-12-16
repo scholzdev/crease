@@ -22,7 +22,18 @@ type Hook = {
   removeCustomFold: (index: number) => void;
   getCandidateLines: (type: string) => Line[];
   foldLineKey: (type: string, line: Line) => string;
+  setAllMasteryKills: (n: number) => void;
+  MASTERY_THRESHOLDS: number[];
+  setUpgradesForTest: (ids: string[], ink: string) => void;
+  CARD_IDS: string[];
+  INK_COLORS: string[];
+  setOwnedForTest: (ids: string[]) => void;
+  setPaperBonus: (n: number) => void;
+  hideReward: () => void;
 };
+
+// The bonuses a job starts with; applied before the level loads (kintsugi gold tiles are spawned at load time).
+type Env = { name: string; cards: string[]; ink: string; kills: number; owned: string[]; paper: number };
 
 // A fold line, or a spot on the grid (tower, kirigami cut, upgrade).
 type LineMove = { type: string; line: Line; label: string };
@@ -30,9 +41,12 @@ type SpotMove = { type: string; col: number; row: number; label: string; line?: 
 type Move = LineMove | SpotMove;
 // A purchase or fold toggle made mid-wave, `at` game seconds after the wave starts.
 type Step = { at: number; buy?: Move; toggle?: boolean; remove?: boolean };
-type Case = { level: Level; name: string; seed: number; hz: number; speed: number; wonAlone: Set<string>; solved: boolean };
+type Case = { level: Level; name: string; seed: number; hz: number; speed: number; env: Env; wonAlone: Set<string>; solved: boolean };
 type Job = { c: Case; before: Move[]; policy: string; timeline: Step[]; kind: string; pair: Move[] | undefined };
-type Report = { level: string; runs: number; timeouts: number; note: string; shortcuts: Map<string, string>; cases: Case[]; jobs: Job[]; error?: string };
+type Report = {
+  level: string; runs: number; timeouts: number; note: string; shortcuts: Map<string, string>; cases: Case[]; jobs: Job[]; error?: string;
+  wins: number; byEnv: Map<string, number>; timeoutKinds: Map<string, number>;
+};
 
 window.__searchStarted = true;
 
@@ -53,6 +67,15 @@ const only = params.get('levels')?.split(',').filter(Boolean) ?? [];
 const quick = params.has('quick');
 
 const FOLDS: string[] = ['wall', 'pleat', 'flip'];
+// Reduced flip policies for the full subset search.
+const EXACT_FLIP_POLICIES = ['static', 'open', 'spam', 'pulse:2', 'pulse:4', 'pulse:6', 'pulse:8'];
+const SKIP_BONUS = 25; // "Überspringen" on the reward card: extra start paper in the next level
+const ZERO: Env = { name: 'ZERO', cards: [], ink: 'indigo', kills: 0, owned: [], paper: 0 };
+// ?exclude=id,id or ?exclude=all drops cards from MAX, to find out which card opens a shortcut.
+const EXCLUDE = new URLSearchParams(location.search).get('exclude')?.split(',') ?? [];
+const maxEnv = (ink: string): Env => ({ name: `MAX(${ink})`, cards: EXCLUDE.includes('all') ? [] : t.CARD_IDS.filter((id) => !EXCLUDE.includes(id)), ink, kills: t.MASTERY_THRESHOLDS.at(-1)!, owned: ['big-sheet', 'practiced-hand'], paper: SKIP_BONUS });
+// New search mode: every subset of moves, exact solutions, bonus envelopes. Other levels (P8) use the older pair search.
+const isExact = (level: Level) => level.lockTowers && !!level.allow?.folds;
 const FLIP_POLICIES = ['static', 'spam', 'open', ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12].map((s) => `pulse:${s}`)];
 const VARIANTS: { name: string; hz?: number; speed?: number }[] = [{ name: '32 Hz', hz: 32 }, { name: '128 Hz', hz: 128 }, { name: '2x speed', speed: 2 }];
 
@@ -76,7 +99,12 @@ function step(frames: number, hz = 64) {
   }
 }
 
-function load(level: Level, seed: number) {
+function load(level: Level, seed: number, env: Env) {
+  t.hideReward(); // the reward card of an earlier win would block startWave
+  t.setUpgradesForTest(env.cards, env.ink);
+  t.setAllMasteryKills(env.kills);
+  t.setOwnedForTest(env.owned);
+  t.setPaperBonus(env.paper);
   window.__seed = seed;
   [...document.querySelectorAll<HTMLElement>('#level-bar button')].find((b) => b.textContent === level.short)!.click();
   step(2);
@@ -106,8 +134,8 @@ function apply(m: Move) {
 }
 
 // Plays one job to the end. Returns null if the game refuses a purchase made before the wave.
-function play({ level, seed, hz, speed }: Case, { before, policy, timeline }: Job) {
-  load(level, seed);
+function play({ level, seed, hz, speed, env }: Case, { before, policy, timeline }: Job) {
+  load(level, seed, env);
   const used: string[] = [];
   const buy = (m: Move) => {
     const ok = apply(m);
@@ -157,8 +185,8 @@ function play({ level, seed, hz, speed }: Case, { before, policy, timeline }: Jo
 // ---------- what to try ----------
 
 // One set of conditions under which the puzzle has to hold on its own: a tab position, a frame rate, a speed.
-const newCase = (level: Level, { name = '', seed = 1, hz = 64, speed = 1 }: { name?: string; seed?: number; hz?: number; speed?: number } = {}): Case => ({
-  level, name, seed, hz, speed, wonAlone: new Set(), solved: false,
+const newCase = (level: Level, { name = '', seed = 1, hz = 64, speed = 1, env = ZERO, solve = true }: { name?: string; seed?: number; hz?: number; speed?: number; env?: Env; solve?: boolean } = {}): Case => ({
+  level, name, seed, hz, speed, env, wonAlone: new Set(), solved: !solve,
 });
 
 const newJob = (c: Case, before: Move[], { policy = 'static', timeline = [], kind = policy, pair = undefined }: { policy?: string; timeline?: Step[]; kind?: string; pair?: Move[] } = {}): Job => ({
@@ -242,7 +270,7 @@ function trickJobs(c: Case, moves: Move[]) {
 function vellumSeeds(level: Level) {
   const seeds = new Map<string, number>();
   for (let seed = 1; seed <= 64; seed++) {
-    load(level, seed);
+    load(level, seed, ZERO);
     const spot = JSON.stringify(t.paperTabs.find((tab) => tab.biome === 'vellum')?.tiles);
     if (!seeds.has(spot)) seeds.set(spot, seed);
   }
@@ -251,7 +279,7 @@ function vellumSeeds(level: Level) {
 
 function planLevel(level: Level) {
   const seeds = level.autoUnfoldWings ? vellumSeeds(level) : [1];
-  load(level, seeds[0]);
+  load(level, seeds[0], ZERO);
   const moves = movesFor(level);
   const cases = seeds.map((seed) => newCase(level, { seed, name: seeds.length > 1 ? `tab seed ${seed}` : '' }));
   const jobs = cases.flatMap((c) => startJobs(c, moves));
@@ -269,6 +297,80 @@ function planLevel(level: Level) {
   return { cases, jobs, note: level.autoUnfoldWings ? `, ${seeds.length} tab positions` : '' };
 }
 
+// ---------- the full subset search ----------
+
+// Allowed fold lines and kirigami spots; no starter upgrades (they only exist on levels where towers are not locked).
+function exactMoves(level: Level): Move[] {
+  const folds = movesFor(level).filter((m) => m.line);
+  const spots = level.allow?.kirigami ?? level.starterTowers.map((s) => `${s.col},${s.row}`);
+  const kiri = spots.map((s): Move => {
+    const [col, row] = s.split(',').map(Number);
+    return { type: 'kiri', col, row, label: `kiri(${col},${row})` };
+  });
+  return [...folds, ...kiri];
+}
+
+const permutations = <T>(a: T[]): T[][] => (a.length < 2 ? [a] : a.flatMap((x, i) => permutations([...a.slice(0, i), ...a.slice(i + 1)]).map((p) => [x, ...p])));
+
+// Every subset costing at most `budget`, smallest first.
+function subsets(moves: Move[], budget: number): Move[][] {
+  const out: Move[][] = [[]];
+  const grow = (from: number, cur: Move[], sum: number) => {
+    for (let i = from; i < moves.length; i++) {
+      const next = [...cur, moves[i]];
+      const total = sum + cost(moves[i]);
+      if (total > budget) continue;
+      out.push(next);
+      grow(i + 1, next, total);
+    }
+  };
+  grow(0, [], 0);
+  return out.sort((a, b) => a.length - b.length);
+}
+
+// Fold order changes the geometry, so every order of the folds is played; the other moves follow.
+function planJobs(c: Case, plans: Move[][], kind: string): Job[] {
+  return plans.flatMap((plan) => {
+    const rest = plan.filter((m) => !m.line);
+    return permutations(plan.filter((m) => m.line)).flatMap((folds) => {
+      const order = [...folds, ...rest];
+      const policies = order.some((m) => m.type === 'flip') ? EXACT_FLIP_POLICIES : ['static'];
+      return policies.map((policy) => newJob(c, order, { policy, kind, pair: order.length >= 2 && kind !== 'solution' ? order : undefined }));
+    });
+  });
+}
+
+function planExact(level: Level, seeds: number[]) {
+  load(level, seeds[0], ZERO);
+  const moves = exactMoves(level);
+  const labels = (plan: Move[]) => plan.map((m) => m.label);
+  const solution = subsets(moves, level.startGold).filter((p) => p.length === SOLUTIONS[level.short].length && isLegit(level, labels(p)));
+  const others = subsets(moves, level.startGold + SKIP_BONUS).filter((p) => !isLegit(level, labels(p)));
+  const seedName = (seed: number) => (seeds.length > 1 ? `tab seed ${seed}` : '');
+  const cases: Case[] = [];
+  const jobs: Job[] = [];
+  // (a) the solution wins with no bonuses, at every frame rate and speed
+  const variants = [{ name: '' }, ...(quick ? [] : VARIANTS)];
+  for (const v of variants) {
+    for (const seed of v.name ? seeds.slice(0, 1) : seeds) {
+      const c = newCase(level, { ...v, seed, name: [v.name, seedName(seed)].filter(Boolean).join(', ') });
+      cases.push(c);
+      jobs.push(...planJobs(c, solution, 'solution'));
+    }
+  }
+  // (b) nothing else wins with every bonus, (c) nor do timed tricks
+  const usesInk = level.starterTowers.some((s) => s.type === 'ink') || (!level.lockTowers && (level.allow?.towers?.includes('ink') ?? true));
+  for (const ink of usesInk ? t.INK_COLORS : ['indigo']) {
+    for (const seed of seeds) {
+      const env = maxEnv(ink);
+      const c = newCase(level, { seed, env, solve: false, name: [env.name, seedName(seed)].filter(Boolean).join(', ') });
+      cases.push(c);
+      jobs.push(...planJobs(c, others, 'subset'), ...trickJobs(c, moves));
+    }
+  }
+  return { cases, jobs, note: seeds.length > 1 ? `, ${seeds.length} tab positions` : '' };
+}
+
 // ---------- running ----------
 
 function run(report: Report, job: Job) {
@@ -276,11 +378,22 @@ function run(report: Report, job: Job) {
   // A pair around a move that already wins alone shows no new shortcut. It still has to run while the case has no
   // legit win and the pair is the solution, or the level would wrongly count as unsolvable.
   if (pair?.some((m) => c.wonAlone.has(m.label)) && (c.solved || !isLegit(c.level, pair.map((m) => m.label)))) return;
+  if (job.kind === 'solution' && c.solved) return; // one winning order is enough
   const r = play(c, job);
   if (!r) return; // same as a smaller setup
   report.runs++;
-  if (r.timedOut) report.timeouts++;
+  report.byEnv.set(c.env.name, (report.byEnv.get(c.env.name) ?? 0) + 1);
+  if (r.timedOut) {
+    report.timeouts++;
+    report.timeoutKinds.set(job.kind, (report.timeoutKinds.get(job.kind) ?? 0) + 1);
+    // Only the intended solution may run out of time unnoticed.
+    if (!isLegit(c.level, r.used)) {
+      const moves = r.used.join(' + ') || 'nothing';
+      report.shortcuts.set(`TIMEOUT|${c.name}|${job.policy}|${moves}`, `TIMEOUT ${moves} [${job.kind}, ${job.policy}]${c.name && ` (${c.name})`}`);
+    }
+  }
   if (!r.won) return;
+  report.wins++;
   if (before.length === 1 && !timeline.length) c.wonAlone.add(before[0].label);
   if (isLegit(c.level, r.used)) {
     c.solved = true;
@@ -293,11 +406,11 @@ function run(report: Report, job: Job) {
   }
 }
 
-const summarize = ({ level, runs, timeouts, note, error = undefined, shortcuts, cases }: Report) => ({
+const summarize = ({ level, runs, timeouts, note, error = undefined, shortcuts, cases, wins, byEnv, timeoutKinds }: Report) => ({
   level,
   runs,
   timeouts,
-  note,
+  note: `${note}, jobs per envelope: ${[...byEnv].map(([k, n]) => `${k} ${n}`).join(' / ') || 'none'}, ${wins} wins${timeouts ? `, timeouts per kind: ${[...timeoutKinds].map(([k, n]) => `${k} ${n}`).join(' / ')}` : ''}`,
   problems: [
     ...(error ? [error] : []),
     ...shortcuts.values(),
@@ -317,12 +430,13 @@ function main() {
   if (unknown.length) throw new Error(`no such puzzle: ${unknown.join(', ')} (there are ${puzzles.map((l) => l.short).join(', ')})`);
 
   const reports = puzzles.filter((l) => !only.length || only.includes(l.short)).map((level) => {
-    const report: Report = { level: level.short, runs: 0, timeouts: 0, note: '', shortcuts: new Map(), cases: [], jobs: [] };
+    const report: Report = { level: level.short, runs: 0, timeouts: 0, note: '', shortcuts: new Map(), cases: [], jobs: [], wins: 0, byEnv: new Map(), timeoutKinds: new Map() };
     if (!SOLUTIONS[level.short]) report.error = 'no intended solution listed in SOLUTIONS (scripts/search_puzzles.client.ts)';
     else if (level.waves.length !== 1) report.error = 'has more than one wave, which this search cannot play';
-    else Object.assign(report, planLevel(level));
+    else Object.assign(report, isExact(level) ? planExact(level, level.autoUnfoldWings ? vellumSeeds(level) : [1]) : planLevel(level));
     return report;
   });
+  const started = Date.now();
   const queue = reports.flatMap((report) => report.jobs.map((job) => [report, job] as const));
 
   // MessageChannel rather than timers: a hidden tab throttles those.
@@ -334,7 +448,7 @@ function main() {
       const start = Date.now(); // not performance.now(): that is the game's virtual clock here
       while (done < queue.length && Date.now() - start < 250) run(...queue[done++]);
       if (done === queue.length) {
-        send({ type: 'result', levels: reports.map(summarize) });
+        send({ type: 'result', levels: reports.map(summarize), ms: Date.now() - started, jobs: queue.length });
         return;
       }
       if (Date.now() - lastProgress > 3000) {

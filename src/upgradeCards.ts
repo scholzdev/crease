@@ -54,10 +54,10 @@ export const UPGRADE_CARDS: UpgradeCard[] = [
     id: 'falz-scharfe-kante',
     category: 'falz',
     name: 'Scharfe Kante',
-    desc: 'Türme auf 90°-Wänden erhalten +30% Reichweite',
+    desc: 'Türme auf 90°-Wänden erhalten +10% Reichweite',
     icon: `${BASE}ui/cards/icons/icon_falz_wall90.png`,
     values: {
-      wallRangeMult: 1.3,
+      wallRangeMult: 1.1,
     },
   },
   {
@@ -175,11 +175,11 @@ export const UPGRADE_CARDS: UpgradeCard[] = [
     id: 'gold-fokus-meister',
     category: 'gold',
     name: 'Fokus-Meister',
-    desc: 'Front-Fokus +30° breiter & +55% statt +35% DMG',
+    desc: 'Front-Fokus +10° breiter & +45% statt +35% DMG',
     icon: `${BASE}ui/cards/icons/icon_gold_crane.png`,
     values: {
-      frontFocusAngleBonusDeg: 30,
-      frontFocusDmgMult: 1.55,
+      frontFocusAngleBonusDeg: 10,
+      frontFocusDmgMult: 1.45,
     },
   },
   {
@@ -218,6 +218,13 @@ export function resetRunUpgrades() {
   activeUpgradeIds.clear();
   activeInkColor = 'indigo';
   saveUpgrades();
+}
+
+/** Test hook (puzzle search): sets the active cards and ink colour without touching localStorage. */
+export function setUpgradesForTest(ids: string[], ink: InkColor): void {
+  activeUpgradeIds.clear();
+  ids.forEach((id) => activeUpgradeIds.add(id));
+  activeInkColor = ink;
 }
 
 export function applyUpgradeCard(card: UpgradeCard | null | undefined): void {

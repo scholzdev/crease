@@ -4,6 +4,10 @@ import type { Point2 } from './gameDefs.ts';
 let cachedWashiImage: CanvasImageSource | null = null;
 let boardPaperImage: CanvasImageSource | null = null; // shop skin for the board's top side; null = the default washi
 
+export function getWashiImage(): CanvasImageSource | null {
+  return cachedWashiImage;
+}
+
 export function setBoardPaperImage(image: CanvasImageSource | null): void {
   boardPaperImage = image;
 }
@@ -238,14 +242,15 @@ export function createBoardTopTexture(roadPoints: Point2[], boardSize = 12, res 
 
   const toPx = (v: number) => ((v + boardSize / 2) / boardSize) * res;
 
-  // Debossed dashed 6x6 crease grid (subtle highlight + warm charcoal dash)
+  // Debossed dashed crease grid (scales automatically with boardSize: 8x8 at boardSize=16)
+  const cells = Math.max(2, Math.round(boardSize / 2));
   const drawGridLines = (offset: number, style: string, lw: number) => {
     ctx.save();
     ctx.strokeStyle = style;
     ctx.lineWidth = lw;
     ctx.setLineDash([10, 10]);
-    for (let i = 1; i < 6; i++) {
-      const p = (i / 6) * res;
+    for (let i = 1; i < cells; i++) {
+      const p = (i / cells) * res;
       ctx.beginPath();
       ctx.moveTo(p + offset, 0);
       ctx.lineTo(p + offset, res);
@@ -274,9 +279,9 @@ export function createBoardTopTexture(roadPoints: Point2[], boardSize = 12, res 
   ctx.stroke();
   ctx.restore();
 
-  // Road 2: Gefaltetes Origami-Papierband (Schiefergrau / Warm-Taupe Washi + 45°-Faltkanten + geprägte Pfeile)
+  // Road 2: only a soft contact shadow is painted here; the folded ribbon itself is real geometry (roadStrip.ts)
   const pts = roadPoints.map((pt) => ({ x: toPx(pt.x), y: toPx(pt.y) }));
-  const HALF_W = 36; // 72px wide folded origami paper ribbon
+  const HALF_W = 38;
 
   // Compute left/right mitered ribbon boundary vertices at every road waypoint
   const leftEdge: { x: number; y: number }[] = [];
@@ -315,121 +320,21 @@ export function createBoardTopTexture(roadPoints: Point2[], boardSize = 12, res 
     }
   }
 
-  // 1. Soft 1mm paper-thickness drop shadow cast onto the Washi board
+  // 1. Soft contact shadow under the 3D ribbon. The shape is drawn off-canvas; only its blurred shadow lands here.
   ctx.save();
-  ctx.shadowColor = 'rgba(42, 35, 26, 0.30)';
-  ctx.shadowBlur = 9;
-  ctx.shadowOffsetX = 4;
-  ctx.shadowOffsetY = 5;
+  const away = res * 2;
+  ctx.translate(-away, 0);
+  ctx.shadowColor = 'rgba(38, 31, 22, 0.45)';
+  ctx.shadowBlur = 11;
+  ctx.shadowOffsetX = away + 3;
+  ctx.shadowOffsetY = 4;
   ctx.beginPath();
   ctx.moveTo(leftEdge[0].x, leftEdge[0].y);
   for (let i = 1; i < leftEdge.length; i++) ctx.lineTo(leftEdge[i].x, leftEdge[i].y);
   for (let i = rightEdge.length - 1; i >= 0; i--) ctx.lineTo(rightEdge[i].x, rightEdge[i].y);
   ctx.closePath();
-  ctx.fillStyle = '#aba196';
+  ctx.fillStyle = '#000';
   ctx.fill();
-  ctx.restore();
-
-  // 2. Alternating Slate-Grey & Warm-Taupe folded origami paper segments
-  const palette = [
-    ['#9ba3a4', '#868f91'], // Slate-blue/grey Washi ribbon
-    ['#bdb0a4', '#a99c8f'], // Warm taupe-sand Washi ribbon
-  ];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const aL = leftEdge[i], bL = leftEdge[i + 1];
-    const bR = rightEdge[i + 1], aR = rightEdge[i];
-    const [cTop, cBot] = palette[i % 2];
-    const grad = ctx.createLinearGradient(aL.x, aL.y, aR.x, aR.y);
-    grad.addColorStop(0, cTop);
-    grad.addColorStop(0.5, cTop);
-    grad.addColorStop(1, cBot);
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(aL.x, aL.y);
-    ctx.lineTo(bL.x, bL.y);
-    ctx.lineTo(bR.x, bR.y);
-    ctx.lineTo(aR.x, aR.y);
-    ctx.closePath();
-    ctx.fillStyle = grad;
-    ctx.fill();
-
-    // Subtle paper-edge bevel lines along the ribbon sides
-    ctx.strokeStyle = 'rgba(255, 250, 242, 0.45)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(aL.x, aL.y);
-    ctx.lineTo(bL.x, bL.y);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(46, 39, 32, 0.32)';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(aR.x, aR.y);
-    ctx.lineTo(bR.x, bR.y);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // 3. Crisp 45° mitered origami corner fold creases
-  ctx.save();
-  for (let i = 1; i < pts.length - 1; i++) {
-    const L = leftEdge[i];
-    const R = rightEdge[i];
-    ctx.strokeStyle = 'rgba(44, 38, 32, 0.46)';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(L.x, L.y);
-    ctx.lineTo(R.x, R.y);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(255, 250, 242, 0.55)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(L.x + 1.5, L.y + 1.5);
-    ctx.lineTo(R.x + 1.5, R.y + 1.5);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  // 4. Subtle embossed origami directional chevrons along each straight segment
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i];
-    const b = pts[i + 1];
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const len = Math.hypot(dx, dy);
-    const angle = Math.atan2(dy, dx);
-    const steps = Math.max(1, Math.floor(len / 128));
-    for (let s = 1; s <= steps; s++) {
-      const t = s / (steps + 1);
-      const cx = a.x + dx * t;
-      const cy = a.y + dy * t;
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(angle);
-      // Soft embossed shadow
-      ctx.strokeStyle = 'rgba(46, 40, 34, 0.28)';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.moveTo(-7, -9);
-      ctx.lineTo(6, 0);
-      ctx.lineTo(-7, 9);
-      ctx.stroke();
-      // Subtle top highlight
-      ctx.strokeStyle = 'rgba(255, 251, 244, 0.42)';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(-8.5, -9);
-      ctx.lineTo(4.5, 0);
-      ctx.lineTo(-8.5, 9);
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
   ctx.restore();
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -439,52 +344,66 @@ export function createBoardTopTexture(roadPoints: Point2[], boardSize = 12, res 
 }
 
 /**
- * Draws the matte terracotta bottom-surface texture of the full 6x6 origami sheet:
- * subtle cream dashed grid + crisp white-ink underside road.
+ * Draws the deep Sumi-e Indigo (Aizome) Washi bottom-surface texture of the 6x6 origami sheet:
+ * Kozo Washi fibers, delicate Kinpaku-gold border and fold grid — clean book-page back with no
+ * duplicated road so 180° stamp-flips look crisp and uncluttered.
  */
-export function createBoardBottomTexture(roadPoints: Point2[], boardSize = 12, res = 1024) {
+export function createBoardBottomTexture(_roadPoints: Point2[], _boardSize = 12, res = 1024) {
   const canvas = document.createElement('canvas');
   canvas.width = res;
   canvas.height = res;
   const ctx = get2d(canvas);
 
-  // Matte terracotta Washi cardstock
-  ctx.fillStyle = '#b85346';
+  // Deep Aizome / Sumi-e Indigo Washi base
+  ctx.fillStyle = '#253348';
   ctx.fillRect(0, 0, res, res);
 
+  // Subtle Kozo Washi paper texture multiplied into the indigo dye
   if (cachedWashiImage) {
     ctx.save();
     ctx.globalCompositeOperation = 'multiply';
-    ctx.globalAlpha = 0.55;
+    ctx.globalAlpha = 0.65;
     const half = res / 2;
     ctx.drawImage(cachedWashiImage, 0, 0, half, half);
     ctx.drawImage(cachedWashiImage, half, 0, half, half);
     ctx.drawImage(cachedWashiImage, 0, half, half, half);
     ctx.drawImage(cachedWashiImage, half, half, half, half);
     ctx.restore();
-  } else {
-    for (let i = 0; i < 3200; i++) {
-      const x = Math.random() * res;
-      const y = Math.random() * res;
-      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,245,235,0.045)' : 'rgba(55,15,10,0.05)';
+  }
+
+  // Subtle gold-leaf & ivory paper flecks (authentic Japanese chiyogami/washi back)
+  for (let i = 0; i < 1800; i++) {
+    const x = Math.random() * res;
+    const y = Math.random() * res;
+    const r = Math.random();
+    if (r < 0.08) {
+      ctx.fillStyle = 'rgba(218, 184, 108, 0.16)';
+      ctx.fillRect(x, y, 2.2, 2.2);
+    } else if (r < 0.5) {
+      ctx.fillStyle = 'rgba(245, 240, 228, 0.035)';
+      ctx.fillRect(x, y, 2, 1.5);
+    } else {
+      ctx.fillStyle = 'rgba(10, 16, 28, 0.06)';
       ctx.fillRect(x, y, 2, 2);
     }
   }
 
-  // Crisp paper-edge border on underside
-  ctx.strokeStyle = 'rgba(250, 246, 236, 0.28)';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, res - 6, res - 6);
+  // Crisp double-framed Kinpaku gold border on underside
+  ctx.strokeStyle = 'rgba(214, 182, 114, 0.34)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, res - 8, res - 8);
+  ctx.strokeStyle = 'rgba(214, 182, 114, 0.15)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(14, 14, res - 28, res - 28);
 
-  const toPx = (v: number) => ((v + boardSize / 2) / boardSize) * res;
-
-  // Cream dashed grid
+  // Delicate Kinpaku-gold dashed fold grid
+  const cells = Math.max(2, Math.round(_boardSize / 2));
   ctx.save();
-  ctx.strokeStyle = 'rgba(246, 242, 232, 0.25)';
+  ctx.strokeStyle = 'rgba(218, 190, 128, 0.24)';
   ctx.lineWidth = 2;
-  ctx.setLineDash([10, 10]);
-  for (let i = 1; i < 6; i++) {
-    const p = (i / 6) * res;
+  ctx.setLineDash([12, 12]);
+  for (let i = 1; i < cells; i++) {
+    const p = (i / cells) * res;
     ctx.beginPath();
     ctx.moveTo(p, 0);
     ctx.lineTo(p, res);
@@ -495,49 +414,6 @@ export function createBoardBottomTexture(roadPoints: Point2[], boardSize = 12, r
     ctx.lineTo(res, p);
     ctx.stroke();
   }
-  ctx.restore();
-
-  // White-ink underside road matching the same waypoints
-  const traceRoundedRoad = () => {
-    const r = 44;
-    ctx.beginPath();
-    const pts = roadPoints.map((pt) => ({ x: toPx(pt.x), y: toPx(pt.y) }));
-    ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length - 1; i++) {
-      const prev = pts[i - 1];
-      const curr = pts[i];
-      const next = pts[i + 1];
-      const v1x = prev.x - curr.x;
-      const v1y = prev.y - curr.y;
-      const l1 = Math.hypot(v1x, v1y) || 1;
-      const v2x = next.x - curr.x;
-      const v2y = next.y - curr.y;
-      const l2 = Math.hypot(v2x, v2y) || 1;
-      const rad = Math.min(r, l1 * 0.4, l2 * 0.4);
-      ctx.lineTo(curr.x + (v1x / l1) * rad, curr.y + (v1y / l1) * rad);
-      ctx.quadraticCurveTo(curr.x, curr.y, curr.x + (v2x / l2) * rad, curr.y + (v2y / l2) * rad);
-    }
-    ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
-  };
-
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  traceRoundedRoad();
-  ctx.strokeStyle = '#f6f2e8';
-  ctx.lineWidth = 56;
-  ctx.stroke();
-
-  traceRoundedRoad();
-  ctx.strokeStyle = '#a44539';
-  ctx.lineWidth = 42;
-  ctx.stroke();
-
-  traceRoundedRoad();
-  ctx.strokeStyle = 'rgba(246, 242, 232, 0.36)';
-  ctx.lineWidth = 3;
-  ctx.setLineDash([8, 16]);
-  ctx.stroke();
   ctx.restore();
 
   const tex = new THREE.CanvasTexture(canvas);

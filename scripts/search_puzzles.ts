@@ -6,15 +6,23 @@
 // the saved progress of `npm run dev` is not touched. The tab has to stay open until the summary appears.
 // Exit code: 0 all puzzles hold, 1 shortcut or unsolvable puzzle, 2 client error.
 //
-// Searched: doing nothing, every affordable single move and pair before the wave (flips also open, spammed or pulsed),
-// purchases made mid-wave as soon as affordable, and for puzzles with allow.folds also timed tricks (place, lower,
-// refold, swap, second purchase) plus the start setups again at 32 Hz, 128 Hz and 2x speed.
-// --quick: start setups at 64 Hz only.
+// Puzzles with lockTowers and allow.folds (P1-P7) get the full subset search:
+// Searched: (a) the intended solution (exact move set, every fold order, reduced flip policies) wins with no bonuses
+// (ZERO: no cards, indigo ink, no mastery, nothing owned) at 64 Hz, 32 Hz, 128 Hz and 2x speed; (b) every other subset of
+// the allowed fold lines and kirigami spots costing at most the start paper + 25 (all fold orders, flips static, open,
+// spammed or pulsed) loses with all bonuses (MAX: all 12 upgrade cards, mastery Lv5 on every tower, big-sheet and
+// practiced-hand owned, +25 start paper; one run per ink colour if the level has an ink tower, else indigo) at 64 Hz;
+// (c) under MAX at 64 Hz also timed tricks: place, lower, refold, swap, second purchase, whole seconds.
+// Timeouts: counted per job kind; a timed-out job that is not the solution is reported as TIMEOUT.
+// --quick: part (a) at 64 Hz only.
 //
-// NOT searched: free play and the tutorial; three or more moves; pairs where towers can be bought (P8); kirigami and
-// upgrades away from the starter towers; trick timings other than whole seconds; tricks on puzzles without
-// allow.folds; mid-wave purchases other than the scripted ones. The random tab of P8 is covered once per distinct
-// vellum position (not per gold tab position).
+// Other puzzles (P8: towers can be bought) keep the older search under ZERO only: doing nothing, every affordable single
+// move and pair, mid-wave purchases, tricks, and the variant rates for puzzles with allow.folds.
+//
+// NOT searched: free play and the tutorial; subsets above start paper + 25 except through the scripted mid-wave
+// purchases of the tricks; kirigami/upgrades away from the starter towers; trick timings other than whole seconds;
+// bonuses other than ZERO and MAX (no half-way mastery, single cards or other ink/card mixes); the other 4 ink colours
+// at 32/128 Hz; non-ink levels at other inks. The random tab of P8 is covered once per distinct vellum position.
 //
 // The intended solutions are the SOLUTIONS table in search_puzzles.client.ts.
 import { fileURLToPath } from 'node:url';
@@ -38,7 +46,17 @@ const page = `/?${query}`;
 
 // Appended to main.ts by this server only, so the game source stays as it is.
 const HOOK = `
-window.__t = { renderer, state, towers, customFolds, paperTabs, placeTower, upgradeTower, placeKirigamiCut, addCustomFold, toggleCustomFold, removeCustomFold, getCandidateLines, foldLineKey, TOWER_DEFS, FOLD_TOOL_DEFS, KIRIGAMI_DEF };
+import * as __mastery from './mastery.ts';
+import * as __cards from './upgradeCards.ts';
+import * as __shop from './shop.ts';
+import { INK_COLORS as __INK_COLORS } from './inkBrushVariants.ts';
+window.__t = {
+  setAllMasteryKills: __mastery.setAllMasteryKills, MASTERY_THRESHOLDS: __mastery.MASTERY_THRESHOLDS,
+  setUpgradesForTest: __cards.setUpgradesForTest, CARD_IDS: __cards.UPGRADE_CARDS.map((c) => c.id), INK_COLORS: __INK_COLORS,
+  setOwnedForTest: __shop.setOwnedForTest,
+  setPaperBonus: (n) => { nextLevelPaperBonus = n; },
+  hideReward: () => rewardOverlay.classList.add('hidden'),
+  renderer, state, towers, customFolds, paperTabs, placeTower, upgradeTower, placeKirigamiCut, addCustomFold, toggleCustomFold, removeCustomFold, getCandidateLines, foldLineKey, TOWER_DEFS, FOLD_TOOL_DEFS, KIRIGAMI_DEF };
 `;
 
 // Runs in the page before any game code.
@@ -76,7 +94,7 @@ type Summary = { level: string; runs: number; timeouts: number; note: string; pr
 type Message =
   | { type: 'progress'; done: number; total: number; level: string }
   | { type: 'error'; message: string }
-  | { type: 'result'; levels: Summary[] };
+  | { type: 'result'; levels: Summary[]; ms: number; jobs: number };
 
 function receive(body: string) {
   let msg: Message;
@@ -97,6 +115,7 @@ function receive(body: string) {
       console.log(`${level}  ${problems.length ? 'FAILS' : 'holds'}  (${runs} runs${timedOut}${note})`);
       problems.forEach((p) => console.log(`    ${p}`));
     }
+    console.log(`\n${msg.jobs} jobs in ${(msg.ms / 1000).toFixed(1)} s (${(msg.jobs / (msg.ms / 1000)).toFixed(1)} jobs/s)`);
     finish(msg.levels.some((l) => l.problems.length) ? 1 : 0);
   }
 }

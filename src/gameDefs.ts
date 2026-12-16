@@ -3,8 +3,8 @@
 
 import type { FoldType } from './foldEngine.ts';
 
-export const BOARD_SIZE = 12;
-export const GRID_N = 6;
+export const BOARD_SIZE = 16;
+export const GRID_N = 8;
 export const TILE_SIZE = BOARD_SIZE / GRID_N; // 2.0
 
 export type TowerKey = 'watchtower' | 'crane' | 'mortar' | 'prism' | 'ink' | 'ridge' | 'snapper' | 'stapler';

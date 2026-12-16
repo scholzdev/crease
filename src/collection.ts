@@ -9,6 +9,8 @@ import type { EnemyLeg, PaperMats } from './origamiModels.ts';
 import type { TowerDef } from './gameDefs.ts';
 import { byId, need } from './dom.ts';
 import { t, LANG } from './i18n.ts';
+import { masteryText } from './mastery.ts';
+import type { TowerKey } from './gameDefs.ts';
 
 export type FoldToolDef = { name: string; role: string; cost: number };
 export type CollectionOptions = {
@@ -116,6 +118,7 @@ function detailHtml(e: Entry) {
       <span class="relic-tag">${e.role}</span>
     </div>
     <div class="collection-chips">${chips}</div>
+    ${e.kind === 'tower' ? `<div class="collection-tags"><span class="relic-tag">${masteryText(e.id as TowerKey).head}</span><span class="relic-tag">${masteryText(e.id as TowerKey).bonus}</span></div>` : ''}
     <p class="collection-blurb">${t(e.info.blurb)}</p>
     ${e.info.pros.length || e.info.cons.length ? `<div class="collection-proscons">
       <div class="collection-pros"><h4>${t('Stärken')}</h4><ul>${li(e.info.pros)}</ul></div>

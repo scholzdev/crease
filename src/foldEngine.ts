@@ -103,16 +103,35 @@ export function evaluatePointThroughFolds(
     const dz = outPos.z - _tmpP.z;
     const d = dx * _tmpN.x + dy * _tmpN.y + dz * _tmpN.z;
 
-    if (f.type === 'wall' || f.type === 'flip') {
+    if (f.type === 'wall') {
       if (d > 0.0001) {
-        const angle = f.progress * (f.type === 'wall' ? Math.PI / 2 : Math.PI * 0.985);
-        if (f.type === 'wall' && !liftWall) {
+        const angle = f.progress * (Math.PI / 2);
+        if (!liftWall) {
           liftWall = f;
           _base.copy(outPos);
         }
         _tmpQ.setFromAxisAngle(_tmpA, angle);
         _tmpV.set(dx, dy, dz).applyQuaternion(_tmpQ);
         outPos.copy(_tmpP).add(_tmpV);
+        if (outQuat) outQuat.premultiply(_tmpQ);
+      }
+    } else if (f.type === 'flip') {
+      if (d > 0.0001) {
+        // Smooth S-curve for tactile page-turn feel
+        const t = f.progress;
+        const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        const angle = ease * Math.PI;
+        _tmpQ.setFromAxisAngle(_tmpA, angle);
+        _tmpV.set(dx, dy, dz).applyQuaternion(_tmpQ);
+        outPos.copy(_tmpP).add(_tmpV);
+
+        // Smooth paper-thickness stack offset (C0-continuous at d=0 so the crease stays crisp, no bulky ramp!)
+        const edgeRamp = Math.min(1, d / 0.12);
+        const stackLift = ease * 0.055 * edgeRamp;
+        // Subtle organic page-turn arch ONLY mid-flip (0 at rest)
+        const arch = Math.sin(ease * Math.PI) * Math.min(d, 2.5) * 0.08;
+        outPos.addScaledVector(_tmpUp, stackLift + arch);
+
         if (outQuat) outQuat.premultiply(_tmpQ);
       }
     } else if (f.type === 'pleat') {

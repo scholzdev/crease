@@ -71,6 +71,12 @@ function buy(item: ShopItem) {
   return true;
 }
 
+/** Test hook (puzzle search): replaces the owned items, in memory only. */
+export function setOwnedForTest(ids: string[]) {
+  owned.clear();
+  ids.forEach((id) => owned.add(id));
+}
+
 export function resetShop() {
   seals = 0;
   owned.clear();
