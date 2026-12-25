@@ -1,6 +1,6 @@
 # CREASE: Audit
 
-Stand: 25.12.2026, Arbeitsstand auf Basis von Commit `183e1f2` mit 49 nicht committeten Einträgen. Zeilenangaben beziehen sich auf diesen Stand.
+Stand: 25.12.2026, Commit `722f85a`. Zeilenangaben beziehen sich auf diesen Commit.
 
 **Maßstab:** Kann ein Streamer das Spiel zwei Stunden spielen und dabei Spaß haben?
 
@@ -16,7 +16,7 @@ Das ist ein Problem des Spieldesigns. TypeScript und Three.js bleiben.
 | 2 | 180°-Klappen sind meist verboten | hoch |
 | 3 | 180° zeigt nicht, was es tut oder warum es nicht geht | hoch |
 | 4 | Kein Lauf ist wirklich neu | hoch |
-| 5 | Der größte Teil des Codes ist nicht gesichert | hoch |
+| 5 | Der größte Teil des Codes war nicht gesichert | erledigt am 25.12. |
 | 6 | Treffer und Verluste spürt man kaum | mittel |
 | 7 | Türme spielen in der Kampagne fast keine Rolle | mittel |
 | 8 | Türme werden unbemerkt stärker, auch in Rätseln | mittel |
@@ -80,13 +80,9 @@ Der letzte Punkt ist meine Einschätzung, die anderen sind im Code belegt. Welch
 - Es gibt keinen Endlosmodus, keine Punkte, keine Tagesaufgabe und keine Bestenliste.
 - Das Freie Spiel öffnet sich erst nach Blatt II.
 
-### 5. Der größte Teil des Codes ist nicht gesichert
+### 5. Der größte Teil des Codes war nicht gesichert (erledigt)
 
-- Von 103 Skriptdateien in `src` und `scripts` sind 24 in Git. Ganze Ordner fehlen dort, etwa `src/sim`, `src/ui` und `src/view`.
-- Der letzte Commit ist vom 16.12.2026. Ein GitHub-Repo oder eine andere Kopie ist nicht eingetragen.
-- Ohne Commit und GitHub-Repo kann auch keine Cloud-Session mit dem Projekt arbeiten.
-
-**Vorschlag:** Vor jeder weiteren Änderung committen und in ein privates Repo hochladen.
+Beim Audit waren nur 24 von 103 Skriptdateien in Git, und es gab keine Kopie außerhalb des Rechners. Seit dem 25.12.2026 ist alles committet und liegt auf GitHub.
 
 ### 6. Treffer und Verluste spürt man kaum
 
@@ -136,13 +132,13 @@ Abschüsse geben dauerhaft bis zu 12 % Schaden, dazu bis zu 36 % bis zum Neulade
 |---|---|
 | Typecheck | bestanden |
 | Build | bestanden, 1,04 MB JavaScript (331 kB komprimiert), 43 MB gesamt |
-| Tests | vollständiger Lauf noch nicht abgeschlossen. Nach 10 Minuten: 307 bestanden, 0 fehlgeschlagen |
+| Tests | Falttest bestanden. Spieltest noch nicht ganz durchgelaufen, nach 10 Minuten 307 bestanden, 0 fehlgeschlagen |
 | Automatische Prüfung auf GitHub (CI) | nicht vorhanden |
 | README, `CLAUDE.md`, festgelegte Node-Version | nicht vorhanden |
 
 ## Empfehlung
 
-**Erst sichern, dann einen Lauf-Modus als Prototyp bauen.** Er baut auf dem Freien Spiel auf:
+**Einen Lauf-Modus als Prototyp bauen.** Er baut auf dem Freien Spiel auf:
 
 1. **Drei Blätter pro Lauf** mit wechselnden Straßen, je einem Boss und Karten, die das Falten verstärken. Ziel: 20 bis 30 Minuten.
 2. **180° reparieren:** Ausschnitt für Tor und Lotus, Rückseite immer in der Vorschau, Verbotenes vor dem Klick klar erkennbar, deutliche Sperrzeit.
@@ -165,7 +161,7 @@ Der Kampagnenplan sieht 36 Level vor. Beides gleichzeitig ist zu viel.
 
 ### Danach: Cloud
 
-1. Privates GitHub-Repo.
+1. GitHub-Repo (erledigt).
 2. Cloud-Umgebung mit Node 24. Typecheck, Tests und Build brauchen laut Code kein macOS, ausprobiert ist das noch nicht. Nur `scripts/generate_puzzles.ts` erwartet Chrome am Mac-Pfad, das lässt sich über `CHROME` ändern.
 3. `CLAUDE.md` und ein `verify`-Skill, der auch prüft, dass man ohne Falten verliert.
 4. Wochenroutinen, sobald 1 bis 3 einmal sauber gelaufen sind.
