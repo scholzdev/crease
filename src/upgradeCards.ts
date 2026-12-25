@@ -1,40 +1,18 @@
-// =============================================================================
-// CREASE — Upgrade-Karten & Balancing-Konfiguration
-// Alle Zahlenwerte für die 12 Level-Belohnungskarten an einem Ort anpassbar.
-// =============================================================================
-
+// The upgrade cards: one after every newly solved level, kept until "new game", and one after every wave of free play, kept for that run.
+// Every number the sim uses is in `values`; a card changes nothing that is not written there.
+// A card of the campaign never adds damage, range, rate or slowness: the levels are won by a hair, so any of those wins a wrong plan (proof point 9).
+// The fold cards pay paper for kills that folded paper had a part in, and paper buys folds. Everything that hits harder is `freePlay`.
 import type { InkColor } from './inkBrushVariants.ts';
 import { readStored, writeStored } from './storage.ts';
 
 const BASE = (import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/');
 
-export const UPGRADE_CONFIG = {
-  /** Bonus-Papier beim Klick auf "Überspringen" (wird im nächsten Level gutgeschrieben) */
-  skipPaperBonus: 25,
-  /** Kostenlose Rerolls pro Karten-Slot (1 = jede Karte darf genau 1× gratis neu gewürfelt werden) */
-  freeRerollsPerSlot: 1,
-  /** Wahrscheinlichkeit, dass Slot 2 (Mitte) ein seltenes Gold-Siegel zeigt */
-  goldSlotChance: 0.45,
-  /** Popup-Hintergrundbild */
-  popupBg: `${BASE}ui/cards/popup_panel_bg.jpg`,
-};
-
-export const CARD_FRAMES = {
-  tinte: `${BASE}ui/cards/card_frame_tinte.jpg`,
-  gold: `${BASE}ui/cards/card_frame_gold.jpg`,
-  falz: `${BASE}ui/cards/card_frame_falz.jpg`,
-};
-
 export const CARD_TAGS = {
   tinte: 'TINTE',
   gold: 'GOLD-SIEGEL',
-  falz: 'FALZ-MODIFIER',
+  falz: 'FALZ',
 };
 
-/**
- * Alle 12 Upgrade-Karten.
- * Tipp fürs Balancing: Einfach die Zahlen in `values` und den Text in `desc` anpassen!
- */
 export type CardCategory = 'falz' | 'tinte' | 'gold';
 
 export interface UpgradeCard {
@@ -46,6 +24,8 @@ export interface UpgradeCard {
   values: Record<string, number>;
   inkColor?: InkColor;
   iconFilter?: string;
+  /** Only free play deals it, and only there it counts: it needs free tiles, pays paper for nothing, or makes towers and ink stronger, which would decide a puzzle. */
+  freePlay?: boolean;
 }
 
 export const UPGRADE_CARDS: UpgradeCard[] = [
@@ -54,42 +34,41 @@ export const UPGRADE_CARDS: UpgradeCard[] = [
     id: 'falz-scharfe-kante',
     category: 'falz',
     name: 'Scharfe Kante',
-    desc: 'Türme auf 90°-Wänden erhalten +10% Reichweite',
+    desc: 'Käfer, die ein Turm auf einer Wand oder einem Sockel erlegt, lassen 50 % mehr Papier fallen',
     icon: `${BASE}ui/cards/icons/icon_falz_wall90.png`,
-    values: {
-      wallRangeMult: 1.1,
-    },
+    values: { wallPaper: 0.5 },
   },
   {
     id: 'falz-feder-knick',
     category: 'falz',
     name: 'Feder-Knick',
-    desc: 'Käfer auf Pleat-Feldern sind 25% langsamer',
+    desc: 'Wer auf einem Grat stirbt, lässt 50 % mehr Papier fallen',
     icon: `${BASE}ui/cards/icons/icon_falz_pleat.png`,
-    values: {
-      pleatSlowFactor: 0.75,
-    },
+    values: { ridgePaper: 0.5 },
   },
   {
-    id: 'falz-origami-spiegel',
+    id: 'falz-goldweg',
     category: 'falz',
-    name: 'Origami-Spiegel',
-    desc: 'Türme auf einer 180°-Klappe machen +40% DMG',
+    name: 'Goldweg',
+    desc: 'Wer auf einer goldenen Straße stirbt, lässt 50 % mehr Papier fallen',
     icon: `${BASE}ui/cards/icons/icon_falz_flip180.png`,
-    values: {
-      flipDmgMult: 1.4,
-    },
+    values: { goldRoadPaper: 0.5 },
+  },
+  {
+    id: 'falz-fallhoehe',
+    category: 'falz',
+    name: 'Fallhöhe',
+    desc: 'Wer einmal von einer Wand gestürzt ist, lässt doppelt so viel Papier fallen',
+    icon: `${BASE}ui/cards/icons/icon_falz_wall90.png`,
+    values: { fallPaper: 1 },
   },
   {
     id: 'falz-papierschnitt',
     category: 'falz',
     name: 'Papierschnitt',
-    desc: 'Falzlinien verursachen Blutungsschaden an Käfern',
+    desc: 'Wer genau auf einer Falzlinie stirbt, lässt doppelt so viel Papier fallen',
     icon: `${BASE}ui/cards/icons/icon_falz_kirigami.png`,
-    values: {
-      creaseBleedDps: 8,
-      creaseBleedDuration: 3.0,
-    },
+    values: { creasePaper: 1 },
   },
 
   // ── TINTEN-MODIFIER (Zinnober · wechseln die Pinsel-Farbe) ─────────────────
@@ -98,33 +77,35 @@ export const UPGRADE_CARDS: UpgradeCard[] = [
     category: 'tinte',
     inkColor: 'red',
     name: 'Zinnober-Siegel',
-    desc: 'Klebt Käfer fest (−35% Tempo) · +25% Splash',
+    desc: 'Treffer kleben: 35 % langsamer, und der Klecks wird größer',
     icon: `${BASE}ui/cards/icons/icon_tinte_seal.png`,
     iconFilter: 'none',
     values: {
       inkSlowFactor: 0.65,
       inkSplashMult: 1.25,
     },
+    freePlay: true,
   },
   {
     id: 'tinte-glut',
     category: 'tinte',
     inkColor: 'ember',
     name: 'Glut-Tusche',
-    desc: 'Treffer entzünden Käfer (Brandschaden 3 Sek.)',
+    desc: 'Treffer brennen 3 Sekunden nach',
     icon: `${BASE}ui/cards/icons/icon_tinte_seal.png`,
     iconFilter: 'hue-rotate(16deg) saturate(1.35) brightness(1.04)',
     values: {
       burnDps: 9,
       burnDuration: 3.0,
     },
+    freePlay: true,
   },
   {
     id: 'tinte-tuerkis',
     category: 'tinte',
     inkColor: 'turquoise',
     name: 'Türkis-Lasur',
-    desc: 'Tinten-Treffer springen 1× auf Nachbar-Käfer über',
+    desc: 'Ein Treffer springt auf den nächsten Käfer über',
     icon: `${BASE}ui/cards/icons/icon_tinte_seal.png`,
     iconFilter: 'hue-rotate(175deg) saturate(1.1)',
     values: {
@@ -138,20 +119,21 @@ export const UPGRADE_CARDS: UpgradeCard[] = [
     category: 'tinte',
     inkColor: 'indigo',
     name: 'Indigo-Flut',
-    desc: 'Tintenpfützen halten 4 Sek. länger und bremsen stärker',
+    desc: 'Pfützen bleiben 4 Sekunden länger nass und bremsen stärker',
     icon: `${BASE}ui/cards/icons/icon_tinte_seal.png`,
     iconFilter: 'hue-rotate(215deg) saturate(0.95) brightness(0.92)',
     values: {
       puddleDuration: 4.0,
-      puddleSlowFactor: 0.7,
+      puddleSlowFactor: 0.45,
     },
+    freePlay: true,
   },
   {
     id: 'tinte-gold',
     category: 'tinte',
     inkColor: 'gold',
     name: 'Gold-Tusche',
-    desc: 'Getroffene Käfer droppen +20% mehr Papier',
+    desc: 'Wen die Tinte trifft, der lässt 20 % mehr Papier fallen',
     icon: `${BASE}ui/cards/icons/icon_tinte_seal.png`,
     iconFilter: 'hue-rotate(36deg) saturate(1.25) brightness(1.08)',
     values: {
@@ -164,33 +146,72 @@ export const UPGRADE_CARDS: UpgradeCard[] = [
     id: 'gold-kintsugi',
     category: 'gold',
     name: 'Kintsugi-Gold',
-    desc: 'Prägt 2 Gold-Felder (+50% DMG für Türme darauf)',
+    desc: 'Zwei freie Felder werden golden: Türme darauf treffen 50 % härter',
     icon: `${BASE}ui/cards/icons/icon_gold_crane.png`,
     values: {
       goldTilesCount: 2,
-      goldTileDmgMult: 1.5,
     },
+    freePlay: true,
   },
   {
     id: 'gold-fokus-meister',
     category: 'gold',
     name: 'Fokus-Meister',
-    desc: 'Front-Fokus +10° breiter & +45% statt +35% DMG',
+    desc: 'Türme treffen nach vorn 45 % härter statt 35 %, und in einem breiteren Winkel',
     icon: `${BASE}ui/cards/icons/icon_gold_crane.png`,
     values: {
       frontFocusAngleBonusDeg: 10,
       frontFocusDmgMult: 1.45,
     },
+    freePlay: true,
   },
   {
     id: 'gold-meister-falter',
     category: 'gold',
     name: 'Meister-Falter',
-    desc: 'Benachbarte Türme schießen +20% schneller',
+    desc: 'Türme, die nebeneinander stehen, schießen 20 % schneller',
     icon: `${BASE}ui/cards/icons/icon_gold_crane.png`,
     values: {
       adjacentFireRateMult: 1.2,
     },
+    freePlay: true,
+  },
+
+  {
+    id: 'falz-karton',
+    category: 'falz',
+    name: 'Schwerer Karton',
+    desc: 'Der Stempel einer Klappe macht 65 statt 30 Schaden und betäubt fast doppelt so lang',
+    icon: `${BASE}ui/cards/icons/icon_falz_flip180.png`,
+    values: { stampDamage: 65, stampStun: 1.6 },
+    freePlay: true,
+  },
+  {
+    id: 'falz-salve',
+    category: 'falz',
+    name: 'Snap-Salve',
+    desc: 'Legst du in einer Welle eine Falz um, schießen alle Türme sofort',
+    icon: `${BASE}ui/cards/icons/icon_falz_pleat.png`,
+    values: {  },
+    freePlay: true,
+  },
+  {
+    id: 'gold-laschen',
+    category: 'gold',
+    name: 'Blatt entfalten',
+    desc: 'Am Rand klappen zwei neue Streifen auf, aus Pergament oder Goldfolie',
+    icon: `${BASE}ui/cards/icons/icon_falz_kirigami.png`,
+    values: { tabs: 2 },
+    freePlay: true,
+  },
+  {
+    id: 'gold-werkstatt',
+    category: 'gold',
+    name: 'Falt-Werkstatt',
+    desc: 'Sofort 75 Papier, und jeder Käfer bringt ein Viertel mehr',
+    icon: `${BASE}ui/cards/icons/icon_gold_crane.png`,
+    values: { paper: 75, rewardMult: 1.25 },
+    freePlay: true,
   },
 ];
 
@@ -207,7 +228,8 @@ function loadUpgrades() {
   try {
     const data = JSON.parse(readStored(STORE_KEY) || '{}');
     if (Array.isArray(data.ids)) {
-      for (const id of data.ids) if (UPGRADE_CARDS.some((c) => c.id === id)) activeUpgradeIds.add(id);
+      // The old mirror card never did anything in the game; whoever took it gets the card in its place.
+      for (const id of data.ids.map((x: unknown) => (x === 'falz-origami-spiegel' ? 'falz-goldweg' : x))) if (UPGRADE_CARDS.some((c) => c.id === id)) activeUpgradeIds.add(id);
     }
     if (UPGRADE_CARDS.some((c) => c.inkColor === data.ink)) activeInkColor = data.ink;
   } catch (_) {}
@@ -227,8 +249,7 @@ export function setUpgradesForTest(ids: string[], ink: InkColor): void {
   activeInkColor = ink;
 }
 
-export function applyUpgradeCard(card: UpgradeCard | null | undefined): void {
-  if (!card) return;
+export function applyUpgradeCard(card: UpgradeCard): void {
   activeUpgradeIds.add(card.id);
   if (card.inkColor) {
     activeInkColor = card.inkColor;
@@ -240,69 +261,17 @@ export function hasUpgrade(id: string): boolean {
   return activeUpgradeIds.has(id);
 }
 
-export function getActiveUpgradeIds() {
-  return Array.from(activeUpgradeIds);
-}
-
 export function getActiveInkColor() {
   return activeInkColor;
 }
 
-export function getUpgradeCard(id: string): UpgradeCard | null {
-  return UPGRADE_CARDS.find((c) => c.id === id) || null;
-}
+/** What may be dealt now. An ink card before the first brush, or the gold road before the first one, would be a promise for later: those wait. */
+export const cardPool = (inHand: (id: string) => boolean, where: { freePlay: boolean; ink: boolean; goldRoad: boolean }) =>
+  UPGRADE_CARDS.filter((c) => !inHand(c.id) && (where.freePlay || !c.freePlay) && (where.ink || c.category !== 'tinte') && (where.goldRoad || c.id !== 'falz-goldweg'));
 
-export function getUpgradeValue<T>(id: string, key: string, fallback: T): number | T {
-  if (!activeUpgradeIds.has(id)) return fallback;
-  const card = getUpgradeCard(id);
-  return card?.values?.[key] ?? fallback;
-}
-
-function pickRandom<T>(pool: T[]): T | null {
-  if (!pool.length) return null;
-  return pool[Math.floor(Math.random() * pool.length)];
-}
-
-/**
- * Zieht 3 verschiedene Karten für das Level-Abschluss-Popup:
- * Slot 0: bevorzugt Tinte, Slot 1: bevorzugt Gold-Siegel (oder Fallback), Slot 2: bevorzugt Falz.
- */
-export function drawUpgradeDraft(): UpgradeCard[] {
-  const unowned = UPGRADE_CARDS.filter((c) => !activeUpgradeIds.has(c.id));
-  const source = unowned.length >= 3 ? unowned : UPGRADE_CARDS;
-  const chosen: UpgradeCard[] = [];
-  const take = (predicate: (c: UpgradeCard) => boolean) => {
-    const pool = source.filter((c) => !chosen.includes(c) && predicate(c));
-    const pick = pickRandom(pool) || pickRandom(source.filter((c) => !chosen.includes(c)));
-    if (pick) chosen.push(pick);
-  };
-
-  take((c) => c.category === 'tinte');
-  if (Math.random() < UPGRADE_CONFIG.goldSlotChance) {
-    take((c) => c.category === 'gold');
-  } else {
-    take((c) => c.category !== 'tinte');
-  }
-  take((c) => c.category === 'falz');
-
-  while (chosen.length < 3) {
-    const rest = UPGRADE_CARDS.filter((c) => !chosen.includes(c));
-    const pick = pickRandom(rest);
-    if (!pick) break;
-    chosen.push(pick);
-  }
-  return chosen;
-}
-
-/**
- * Würfelt genau einen Karten-Slot neu (schließt die aktuell sichtbaren 3 Karten aus).
- */
-export function rerollUpgradeSlot(currentCards: UpgradeCard[], slotIndex: number) {
-  const excludedIds = new Set(currentCards.map((c) => c.id));
-  const currentCat = currentCards[slotIndex]?.category;
-  const unowned = UPGRADE_CARDS.filter((c) => !activeUpgradeIds.has(c.id) && !excludedIds.has(c.id));
-  const fallback = UPGRADE_CARDS.filter((c) => !excludedIds.has(c.id));
-  const pool = unowned.length ? unowned : fallback;
-  const sameCat = pool.filter((c) => c.category === currentCat);
-  return pickRandom(sameCat) || pickRandom(pool) || currentCards[slotIndex];
+/** Up to `n` cards of the pool, one of each kind first. */
+export function drawCards(pool: UpgradeCard[], n = 3): UpgradeCard[] {
+  const mixed = pool.map((c) => [Math.random(), c] as const).sort((a, b) => a[0] - b[0]).map(([, c]) => c);
+  const firsts = mixed.filter((c, i) => mixed.findIndex((o) => o.category === c.category) === i);
+  return [...firsts, ...mixed.filter((c) => !firsts.includes(c))].slice(0, n);
 }

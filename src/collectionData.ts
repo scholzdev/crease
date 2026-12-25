@@ -52,6 +52,18 @@ export const TOWER_INFO: Record<string, EntryInfo> = {
     cons: ['Kurze Reichweite', 'Wenig Schaden', 'Ruht auf gefalteten Flächen (Wand, Pleat, Flip)'],
     tip: 'Stelle ihn an eine Kurve der Straße. Er bremst die Käfer, während stärkere Türme feuern.',
   },
+  pinwheel: {
+    blurb: 'Das Windrad macht keinen Schaden. Alle 2,6 Sekunden bläst es alles in seinem Blickfeld ein Stück die Straße entlang, dorthin, wohin es zeigt: Gegen die Käfer gedreht wirft es sie zurück, mit ihnen gedreht trägt es sie voran.',
+    pros: ['Wer an einer Wand hängt, stürzt ab', 'Holt Segler vom Himmel', 'Verteilt Tintenkleckse zu breiten Pfützen'],
+    cons: ['Kein Schaden ohne Wand', 'Bläst nur nach vorn', 'Denselben Käfer erst nach 3 Sekunden wieder'],
+    tip: 'Lass die Käfer erst hoch klettern. Stell das Windrad an die Wand und dreh es so, dass es an ihr entlang nach oben bläst.',
+  },
+  lantern: {
+    blurb: 'Die Laterne macht keinen Schaden. In ihrem Schein verbirgt das Papier niemanden: Deine Türme treffen dort auch, wer unter dem Blatt läuft oder unter einer Klappe steckt.',
+    pros: ['Zeigt Käfer auf der Unterseite', 'Zeigt Käfer unter einer Klappe', 'Leuchtet auch unter einer Klappe weiter'],
+    cons: ['Kein Schaden', 'Kleiner Schein', 'Hilft nur Türmen, die in ihren Schein reichen'],
+    tip: 'Eine Klappe trägt die Laterne mit. Bring ihren Schein dorthin, wo die Straße läuft und deine Türme hinreichen.',
+  },
 };
 
 export const FOLD_INFO: Record<string, EntryInfo> = {
@@ -72,15 +84,15 @@ export const FOLD_INFO: Record<string, EntryInfo> = {
     tip: 'Lege ihn dorthin, wo die Straße die Falzlinie kreuzt. Dort bremst er jeden Käfer.',
   },
   flip: {
-    blurb: 'Der Flip klappt die Hälfte um 180° auf die andere Seite. Die Rückseite liegt oben, Käfer von der Unterseite landen oben.',
+    blurb: 'Der Flip klappt die Hälfte um 180° auf die andere Seite. Die Rückseite liegt oben, und was darauf gedruckt ist, gilt. Er bleibt zu, bis du ihn öffnest.',
     pros: [
-      'Stempel: 30 Schaden und 0,85 s Betäubung im Streifen, alle 9 Sekunden für alle Flips zusammen',
-      'Dreht Käfer von der Unterseite nach oben',
+      'Stempel: 30 Schaden und 0,85 s Betäubung unter der Klappe, alle 6 Sekunden für alle Flips zusammen',
+      'Holt Käfer von der Unterseite nach oben, auch wenn du ihn wieder öffnest',
       'Kopiert Tinte als Rorschach-Abdruck',
     ],
     cons: [
       'Die teuerste Falz',
-      'Türme auf der Klappe hängen kopfüber und treffen nur Käfer der Unterseite',
+      'Was unter der Klappe liegt, ist zugedeckt: Türme ruhen, Käfer sind nicht zu treffen',
       'Kein Turm darf dadurch auf der Straße landen',
     ],
     tip: 'Prüfe vorher, wo deine Türme nach dem Umschlag liegen.',

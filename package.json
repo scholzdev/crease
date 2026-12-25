@@ -7,7 +7,8 @@
     "dev": "vite --port 5173",
     "build": "vite build",
     "search:puzzles": "node scripts/search_puzzles.ts",
-    "test": "node scripts/verify_balance.ts",
+    "prove": "node scripts/prove.ts",
+    "test": "node scripts/test_game.ts && node scripts/test_folds.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

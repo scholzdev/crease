@@ -1,0 +1,445 @@
+/* The HUD: paper things lying on the desk around the sheet. The sheet is a diamond, so they live in its four free corners. */
+:root {
+  --desk-edge: 14px;
+  --side: 188px;
+  --folds: 204px;
+  --sumi: #1c283b;
+  --indigo: #24364f;
+  --vermilion: #b3402f;
+  --kinpaku: #a87a22;
+  --quiet: #5d574b;
+  --serif: Georgia, 'Times New Roman', serif;
+}
+
+[hidden] { display: none !important; }
+
+.desk-top, .desk-bottom { display: contents; }
+
+.slip, .fold-tag, .tool-btn {
+  background:
+    linear-gradient(180deg, rgba(252, 249, 242, 0.93), rgba(244, 238, 224, 0.95)),
+    url('/textures/ui_washi_bg.jpg') center / 480px no-repeat #f7f2e6;
+  color: var(--sumi);
+}
+
+.slip {
+  position: fixed;
+  z-index: 10;
+  box-shadow: 0 1px 1px rgba(28, 40, 59, 0.22), 0 7px 18px rgba(28, 40, 59, 0.16);
+}
+
+.slip h1, .tool-folder h2, .my-folds h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 700;
+}
+
+:is(.desk-top, .desk-bottom) button:focus-visible {
+  outline: 3px solid var(--vermilion);
+  outline-offset: 2px;
+}
+.tool-folder button:focus-visible { outline-color: #f0c766; }
+
+/* ---------- level slip, top left ---------- */
+.level-slip {
+  top: var(--desk-edge);
+  left: var(--desk-edge);
+  width: 316px;
+  padding: 13px 16px 12px;
+}
+
+.level-slip h1 { font-size: 18px; line-height: 1.2; }
+.level-slip p { margin: 5px 0 0; font-size: 13px; line-height: 1.42; }
+.level-slip .hint {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(28, 40, 59, 0.3);
+  font-family: var(--serif);
+  font-style: italic;
+}
+
+/* Kami-Oru's plan in words: one line per bend, with the letter that stands at the bend on the sheet. */
+.boss-plan { margin-top: 9px; padding-top: 8px; border-top: 1px dashed rgba(28, 40, 59, 0.3); }
+.boss-plan summary { font: 700 13.5px/1.25 var(--serif); cursor: pointer; }
+.level-slip .boss-plan p { margin-top: 4px; font-size: 12.5px; line-height: 1.38; }
+.boss-plan ul { margin: 5px 0 0; padding: 0; list-style: none; }
+.boss-plan li { position: relative; margin-top: 5px; font-size: 12.5px; line-height: 1.38; }
+.boss-plan li:has(.bend) { padding-left: 26px; }
+.boss-plan li .bend { position: absolute; left: 0; top: 0; }
+.bend {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  background: #fbf7ec;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+  color: var(--vermilion);
+  font: 700 12px/1 var(--serif);
+}
+.bend.holds { color: #8a6210; background: #f3dfae; }
+.bend.none { color: var(--quiet); }
+.level-slip .plan-key { margin-top: 7px; color: var(--quiet); font-size: 11.5px; }
+.plan-key span { white-space: nowrap; margin-right: 8px; }
+.plan-key i { display: inline-block; width: 16px; height: 4px; margin: 0 5px 3px 0; background: var(--vermilion); }
+.plan-key i.holds { background: #c99649; box-shadow: 0 0 0 1px var(--sumi); }
+@media (min-width: 701px) {
+  /* With the plan and a hint open the slip is long: on a low screen it scrolls before it reaches the tool folder. */
+  .level-slip { max-height: calc(100vh - 150px); overflow-y: auto; }
+  .level-slip:has(.boss-plan:not([hidden])) { width: 372px; }
+  /* The plan grows as creases are bought: the camera leaves room for its longest form. */
+  .measuring .boss-plan:not([hidden]) { min-height: 352px; }
+}
+#bend-tags { position: fixed; inset: 0; pointer-events: none; z-index: 6; }
+#bend-tags .bend { position: absolute; left: 0; top: 0; width: 22px; height: 22px; font-size: 14px; will-change: transform; filter: drop-shadow(0 1px 2px rgba(28, 40, 59, 0.4)); }
+
+.hints { display: grid; }
+.hint { grid-area: 1 / 1; }
+.measuring .hint:not(:empty) { display: block !important; }
+
+.btn-hint {
+  position: relative;
+  height: 40px;
+  margin: 0 0 -10px -8px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--quiet);
+  font: 600 12px/1 inherit;
+  font-family: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgba(93, 87, 75, 0.45);
+  text-underline-offset: 4px;
+}
+.btn-hint:hover { color: var(--sumi); text-decoration-color: currentColor; }
+.btn-hint.offer { color: var(--vermilion); text-decoration-color: currentColor; }
+.btn-hint.offer::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 9px 1px 1px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+
+/* ---------- wave slip, top right ---------- */
+.wave-slip {
+  top: var(--desk-edge);
+  right: var(--desk-edge);
+  width: 228px;
+  padding: 10px 12px 10px;
+}
+.stats { display: grid; grid-template-columns: 1fr 1fr 1fr; margin: 0; text-align: center; }
+.stat + .stat { border-left: 1px solid rgba(28, 40, 59, 0.16); }
+.stat dt { font-size: 11px; color: var(--quiet); }
+.stat dd { margin: 1px 0 0; font-size: 21px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.wave-intel { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 12px; min-height: 17px; margin: 10px 0 9px; }
+.enemy-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.enemy-dot { width: 8px; height: 8px; transform: rotate(45deg); border: 1px solid rgba(28, 40, 59, 0.4); }
+.dot-normal { background: #26282e; }
+.dot-underside { background: #faf6ec; border-color: var(--vermilion); }
+.dot-chewer { background: #52738c; border-color: #c99649; }
+.dot-boss { background: var(--vermilion); }
+.dot-glider { background: #8a93a5; }
+.dot-scorpion { background: var(--vermilion); border-color: var(--sumi); }
+.dot-hasami { background: var(--sumi); border-color: #c99649; }
+.dot-kamioru { background: #c99649; border-color: var(--vermilion); }
+.dot-frog { background: #6d7f9f; border-color: #f8e6bd; }
+.dot-snail { background: #cf8426; border-color: #5b7c96; }
+
+.btn-wave {
+  position: relative;
+  width: 100%;
+  height: 46px;
+  border: 0;
+  background: linear-gradient(100deg, #30476a 0 50%, var(--indigo) 50%);
+  color: #fffaf0;
+  font: 700 15px var(--serif);
+  padding-bottom: 9px;
+  transition: filter 0.12s ease;
+}
+/* The space bar, drawn. */
+.btn-wave::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 26px;
+  height: 4px;
+  margin-left: -13px;
+  border: 1.5px solid rgba(255, 250, 240, 0.6);
+  border-top: 0;
+}
+.btn-wave:hover:not(:disabled) { filter: brightness(1.16); }
+.btn-wave:disabled { background: none; color: var(--quiet); cursor: default; box-shadow: inset 0 0 0 1px rgba(28, 40, 59, 0.22); }
+.btn-wave:disabled::after { display: none; }
+
+.controls { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 6px -4px -4px; }
+.controls .btn-ghost {
+  position: relative;
+  width: auto;
+  height: 42px;
+  padding: 0 0 4px;
+  border: 0;
+  border-radius: 0;
+  font: 600 16px/1 inherit;
+  font-family: inherit;
+  color: var(--sumi);
+}
+#btn-pause, #btn-reset { font-size: 20px; }
+.controls .btn-ghost:hover { background: rgba(28, 40, 59, 0.08); }
+.controls .btn-ghost.active { background: var(--vermilion); color: #fff; }
+.controls svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; vertical-align: middle; }
+.controls [data-key]::after { content: attr(data-key); position: absolute; right: 5px; bottom: 3px; font-size: 10px; font-weight: 700; color: inherit; opacity: 0.8; }
+
+/* ---------- tool folder (tatō), bottom left ---------- */
+.tool-folder {
+  position: fixed;
+  z-index: 10;
+  left: var(--desk-edge);
+  bottom: var(--desk-edge);
+  width: var(--side);
+  padding: 4px 9px 9px;
+  background: linear-gradient(115deg, #2d4262 0 38%, #24364f 38.2%);
+  box-shadow: 0 8px 20px rgba(28, 40, 59, 0.28);
+}
+/* Its open flap, folded back. */
+.tool-folder::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 100%;
+  height: 13px;
+  background: linear-gradient(90deg, #3d567b 50%, #30476a 50%);
+  clip-path: polygon(0 100%, 50% 0, 100% 100%);
+}
+.tool-folder h2 { padding: 3px 2px 5px; font-size: 13px; color: #f1e3c2; }
+.tool-group + .tool-group h2 { padding-top: 7px; }
+.tools { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.tools:not(:has(.tool-btn:not([hidden]) ~ .tool-btn:not([hidden]))) { grid-template-columns: 1fr; }
+
+.tool-btn {
+  position: relative;
+  height: 63px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  text-align: left;
+  transition: transform 0.12s ease;
+}
+.tool-btn .art { position: absolute; right: 0; top: 0; width: 54px; height: 50px; }
+.tool-btn .art img { width: 56px; height: 56px; margin-top: -5px; mix-blend-mode: multiply; }
+.tool-btn .art .sheet { width: 50px; margin-top: 3px; }
+.tool-btn .price { position: absolute; left: 7px; top: 6px; font-size: 13.5px; font-weight: 700; line-height: 1; }
+.tool-btn strong { position: absolute; left: 7px; bottom: 6px; font: 700 11.5px/1 var(--serif); letter-spacing: -0.015em; text-shadow: 0 0 2px #f7f2e6, 0 0 3px #f7f2e6, 0 0 3px #f7f2e6; }
+.tool-btn:hover { transform: translateY(-2px); }
+.tool-btn.short .price { color: var(--vermilion); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.tool-btn.short .art > * { opacity: 0.45; }
+/* In hand: pulled out of the folder. */
+.tool-btn.active { box-shadow: 0 0 0 3px var(--vermilion), 0 6px 12px rgba(0, 0, 0, 0.4); transform: translateY(-3px); z-index: 1; overflow: visible; }
+
+/* The small drawings of the sheet. */
+.sheet { display: block; overflow: visible; }
+.sheet path { stroke: var(--sumi); stroke-linejoin: round; }
+.sheet .top { fill: #fffdf6; }
+.sheet .lit { fill: #f0e3c8; }
+.sheet .shade { fill: #d5c4a2; }
+.sheet .back { fill: #3a5076; }
+.sheet .flap { fill: #f3cdbd; }
+.sheet .crease { fill: none; stroke: var(--vermilion); stroke-width: 0.9; stroke-linecap: round; }
+.sheet .crease.open { stroke-dasharray: 1.4 1.3; }
+
+/* ---------- your folds, bottom right ---------- */
+.my-folds { position: fixed; z-index: 10; right: var(--desk-edge); bottom: var(--desk-edge); width: var(--folds); }
+.my-folds h2 { font-size: 14px; color: var(--sumi); }
+#my-folds-empty { margin: 4px 0 6px; font-size: 12.5px; line-height: 1.4; color: #47423a; }
+.measuring #my-folds-row { min-height: calc(var(--slots) * 51px); }
+
+.fold-tag {
+  position: relative;
+  display: flex;
+  height: 46px;
+  margin: 5px 0 0 14px;
+  box-shadow: 0 1px 1px rgba(28, 40, 59, 0.25), 0 4px 10px rgba(28, 40, 59, 0.14);
+  transition: transform 0.14s ease;
+}
+/* Shut: the tag is pulled out towards the sheet and its seal is inked. */
+.fold-tag.shut { transform: translateX(-14px); }
+.fold-btn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: inherit; text-align: left; }
+.fold-key { align-self: stretch; width: 30px; flex: none; display: grid; place-items: center; font-size: 15px; font-weight: 700; border-right: 1px solid rgba(28, 40, 59, 0.25); }
+.shut .fold-key { background: var(--vermilion); color: #fff; border-color: var(--vermilion); }
+.fold-art { width: 56px; flex: none; }
+.fold-text strong { display: block; font: 700 13.5px/1 var(--serif); margin-bottom: 7px; }
+.fold-left { display: flex; align-items: center; height: 10px; padding-left: 2px; white-space: nowrap; }
+.fold-left em { font-size: 12px; font-style: normal; font-weight: 600; color: var(--vermilion); }
+.pip { width: 8px; height: 8px; margin-right: 6px; transform: rotate(45deg); border: 1.5px solid var(--kinpaku); }
+.pip.on { background: #cf9a2e; }
+.spent .fold-art { opacity: 0.5; }
+.spent.shut .fold-key { background: #746c5e; border-color: #746c5e; }
+.fold-tag.linked { box-shadow: 0 0 0 2px #cf9a2e, 0 6px 14px rgba(28, 40, 59, 0.24); }
+/* Cannot move again yet; the bar runs out. */
+.fold-tag::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; background: #cf9a2e; transform: scaleX(0); transform-origin: left; }
+.fold-tag.resting::after { transform: scaleX(var(--rest, 1)); }
+
+.fold-remove { flex: none; width: 40px; border: 0; background: none; color: var(--quiet); font: 400 19px/1 inherit; font-family: inherit; }
+.fold-remove:hover { color: var(--vermilion); background: rgba(179, 64, 47, 0.1); }
+.armed .fold-remove { position: absolute; inset: 0 0 0 auto; width: 92px; background: var(--vermilion); color: #fff; font-size: 12.5px; font-weight: 700; }
+
+@keyframes refuse {
+  25% { translate: -5px 0; }
+  75% { translate: 5px 0; }
+}
+.refused { animation: refuse 0.1s 2; }
+
+/* ---------- on the sheet ---------- */
+#crease-glow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+#crease-glow polyline { fill: none; stroke: #e0a52f; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
+#crease-seals { position: fixed; inset: 0; pointer-events: none; z-index: 6; }
+.crease-seal {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  padding: 7px;
+  border: 0;
+  background: none;
+  pointer-events: auto;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 26px;
+  color: var(--sumi);
+  /* Own layer: the seal moves every frame, and repainting it over the canvas left copies behind when graphics memory ran short. */
+  will-change: transform;
+  --lift: 0 1px 2px rgba(28, 40, 59, 0.4);
+}
+.crease-seal::before { content: ''; position: absolute; inset: 7px; z-index: -1; background: #fbf7ec; box-shadow: inset 0 0 0 1.5px var(--sumi), var(--lift); }
+.crease-seal.shut { color: #fff; }
+.crease-seal.shut::before { background: var(--vermilion); box-shadow: var(--lift); }
+.crease-seal.spent:not(.shut) { color: #57513f; }
+.crease-seal.spent.shut::before { background: #746c5e; }
+.crease-seal.resting::before { opacity: 0.7; }
+.crease-seal.linked::before { box-shadow: 0 0 0 3px #e0a52f; }
+
+/* ---------- notes that come and go: in the free triangles beside the near corner ---------- */
+.hover-info {
+  left: calc(var(--desk-edge) + var(--side) + 14px);
+  bottom: 56px;
+  z-index: 12;
+  width: 224px;
+  padding: 11px 14px 12px;
+  pointer-events: none;
+  font-size: 12px;
+}
+.hover-info.hidden { display: none; }
+/* Without towers the folder is low, and the free desk is above it. */
+.tool-folder:not(:has(.tool-group:first-child:not([hidden]))) ~ .hover-info { left: var(--desk-edge); bottom: 146px; }
+.hi-title strong { display: block; font: 700 15px/1.2 var(--serif); }
+.hi-title small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--quiet); }
+.hi-sep { height: 1px; margin: 8px 0; background: rgba(28, 40, 59, 0.16); }
+.hi-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 16px; }
+.hi-stat { display: flex; justify-content: space-between; gap: 8px; }
+.hi-stat span { color: var(--quiet); }
+.hi-stat b { font-variant-numeric: tabular-nums; text-align: right; }
+.hi-stat:only-child { grid-column: 1 / -1; }
+.hi-boost { color: var(--vermilion); }
+.hi-note { line-height: 1.42; }
+
+.toast {
+  position: fixed;
+  z-index: 20;
+  right: calc(var(--desk-edge) + var(--folds) + 14px);
+  bottom: var(--desk-edge);
+  max-width: 236px;
+  padding: 11px 15px;
+  background: var(--sumi);
+  color: #fffaf0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  box-shadow: 0 8px 20px rgba(28, 40, 59, 0.3);
+  pointer-events: none;
+}
+
+/* Narrow desks: a smaller folder leaves the left corner of the sheet a gap below the level slip. */
+@media (max-width: 1100px) {
+  :root { --side: 172px; }
+  .tool-btn { height: 51px; }
+  .tool-btn .art { width: 46px; height: 42px; }
+  .tool-btn .art img { width: 48px; height: 48px; }
+  .tool-btn .art .sheet { width: 43px; }
+  .tool-btn strong { left: 6px; bottom: 5px; font-size: 10.5px; }
+  .tool-btn .price { left: 6px; top: 5px; font-size: 12.5px; }
+  .level-slip { width: 300px; }
+}
+
+/* Phone, upright: slips on top, the sheet in the middle, a slim tray at the bottom. */
+@media (max-width: 700px) {
+  .desk-top, .desk-bottom { position: fixed; z-index: 10; left: 6px; right: 6px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+  .desk-top > *, .desk-bottom > * { pointer-events: auto; }
+  .desk-top { top: 6px; }
+  .desk-bottom { bottom: 4px; }
+  .desk-top > .slip, .my-folds, .tool-folder { position: static; width: auto; }
+
+  .wave-slip { order: -1; display: grid; grid-template-columns: 1fr 200px; align-items: center; column-gap: 10px; padding: 6px 8px; }
+  .wave-slip .stat dd { font-size: 17px; }
+  .wave-intel { order: 1; margin: 0; }
+  .btn-wave { height: 42px; font-size: 14px; }
+  .controls { order: 2; margin: 2px 0 0; }
+  .controls .btn-ghost { height: 40px; }
+
+  .level-slip { position: relative !important; left: 0; padding: 9px 12px; }
+  .level-slip h1 { font-size: 15px; padding-right: 110px; }
+  .level-slip p { font-size: 12px; line-height: 1.35; margin-top: 3px; }
+  .btn-hint { position: absolute; right: 6px; top: -2px; margin: 0; }
+
+  .my-folds h2 { display: none; }
+  #my-folds-empty { margin: 0; text-align: center; }
+  #my-folds-row { display: flex; gap: 5px; }
+  .measuring #my-folds-row { min-height: 96px; }
+  .fold-tag { flex: 1; max-width: 108px; flex-direction: column; height: 90px; margin: 6px 0 0; }
+  .fold-tag.shut { transform: translateY(-6px); }
+  .fold-btn { display: grid; grid-template: 1fr 12px / 20px 1fr; gap: 0; align-items: center; }
+  .fold-key { grid-row: 1 / 3; width: 20px; font-size: 13px; }
+  .fold-art { width: 46px; justify-self: center; }
+  .fold-text strong { display: none; }
+  .fold-left { justify-content: center; }
+  .fold-left em { font-size: 10px; }
+  .pip { width: 7px; height: 7px; margin: 0 2px; }
+  .fold-remove, .armed .fold-remove { position: static; width: auto; height: 40px; border-top: 1px solid rgba(28, 40, 59, 0.16); }
+  .armed .fold-remove { font-size: 11px; }
+
+  .tool-folder { display: grid; grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: 4px; padding: 6px; }
+  .tool-folder::before, .tool-folder h2 { display: none; }
+  .tool-group, .tools { display: contents; }
+  .tool-btn { height: 58px; }
+  .tool-btn .art { right: 0; left: 0; top: 4px; margin: auto; }
+  .tool-btn strong { left: 0; right: 0; bottom: 4px; text-align: center; font-size: 9px; letter-spacing: -0.03em; }
+  .hi-title small { display: none; }
+  .tool-btn .price { left: 4px; top: 4px; font-size: 11px; }
+
+  .desk-bottom > .hover-info, .desk-bottom > .toast { position: absolute; left: auto; right: 0; bottom: calc(100% + 6px); width: auto; max-width: 250px; }
+  .desk-bottom > .hover-info { left: 0 !important; max-width: none; bottom: calc(100% + 6px) !important; }
+  .desk-bottom:has(.toast:not(.hidden)) .hover-info { visibility: hidden; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tool-btn, .fold-tag, .btn-wave { transition: none; }
+  .refused { animation: none; }
+}
+
+/* What the drawn reach of a tower means, for as long as it is drawn. */
+.reach-key {
+  position: fixed;
+  z-index: 19;
+  left: 50%;
+  bottom: var(--desk-edge);
+  transform: translateX(-50%);
+  max-width: min(520px, 46vw);
+  padding: 7px 12px;
+  background: rgba(255, 250, 240, 0.92);
+  color: var(--sumi);
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+  box-shadow: 0 4px 12px rgba(28, 40, 59, 0.18);
+  pointer-events: none;
+}

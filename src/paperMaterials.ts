@@ -219,11 +219,62 @@ function drawWashiFibers(ctx: CanvasRenderingContext2D, res: number, alphaScale 
   ctx.restore();
 }
 
-export function createBoardTopTexture(roadPoints: Point2[], boardSize = 12, res = 1024) {
+/** Canvas pixels per drawing unit of the two board textures, whose sizes below are all written for 1024 units. */
+const BOARD_SHARPNESS = 2;
+
+function boardCanvas(res: number) {
   const canvas = document.createElement('canvas');
-  canvas.width = res;
-  canvas.height = res;
+  canvas.width = canvas.height = res * BOARD_SHARPNESS;
   const ctx = get2d(canvas);
+  ctx.scale(BOARD_SHARPNESS, BOARD_SHARPNESS);
+  return { canvas, ctx };
+}
+
+/**
+ * Damp washi over the wet tiles: one patch with a wavering edge and a darker tide line where it dries. `cells` are 'col,row'.
+ * A road tile between two wet ones is damp too, so the road does not cut the patch in two.
+ */
+function paintDamp(ctx: CanvasRenderingContext2D, wet: Set<string>, road: Set<string>, n: number, res: number) {
+  const isWet = (c: number, r: number) => wet.has(`${c},${r}`);
+  const grid = Array.from({ length: n * n }, (_, i) => {
+    const [c, r] = [i % n, Math.floor(i / n)];
+    const between = (isWet(c, r - 1) || r === 0) && (isWet(c, r + 1) || r === n - 1);
+    const across = (isWet(c - 1, r) || c === 0) && (isWet(c + 1, r) || c === n - 1);
+    return isWet(c, r) || (road.has(`${c},${r}`) && (between || across)) ? 1 : 0;
+  });
+  const hash = (x: number, y: number) => Math.abs(Math.sin(x * 127.1 + y * 311.7) * 43758.5453) % 1;
+  const smooth = (k: number) => k * k * (3 - 2 * k);
+  /** Interpolates `at` between whole numbers. */
+  const blend = (x: number, y: number, at: (x: number, y: number) => number) => {
+    const [x0, y0] = [Math.floor(x), Math.floor(y)];
+    const [u, v] = [smooth(x - x0), smooth(y - y0)];
+    return (at(x0, y0) * (1 - u) + at(x0 + 1, y0) * u) * (1 - v) + (at(x0, y0 + 1) * (1 - u) + at(x0 + 1, y0 + 1) * u) * v;
+  };
+  const size = 768;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const c2 = canvas.getContext('2d')!;
+  const image = c2.createImageData(size, size);
+  for (let i = 0; i < size * size; i++) {
+    const [x, y] = [((i % size) / size) * n, (Math.floor(i / size) / size) * n]; // in tiles
+    const waver = 0.6 * blend(x * 1.7, y * 1.7, hash) + 0.28 * blend(x * 5, y * 5, hash) + 0.12 * blend(x * 14, y * 14, hash) - 0.5;
+    const depth = blend(x - 0.5, y - 0.5, (c, r) => (c < 0 || r < 0 || c >= n || r >= n ? 0 : grid[r * n + c])) - 0.5 + waver * 0.3 - 0.1; // it dries in from the edge of the sheet
+    if (depth < -0.02) continue;
+    const body = Math.min(1, (depth + 0.02) / 0.035);
+    const tide = Math.max(0, 1 - Math.abs(depth - 0.03) / 0.03);
+    // Where the puddle has already stood lower once, an older and fainter line is left.
+    const pool = blend(x * 1.1 + 9, y * 1.1, hash) * 0.75 + blend(x * 4 + 3, y * 4, hash) * 0.25;
+    const old = Math.max(0, 1 - Math.abs(pool - 0.52) / 0.022) * Math.min(1, Math.max(0, depth * 5));
+    const line = Math.max(tide, old * 0.45);
+    const deep = pool > 0.52 ? 0.1 : 0;
+    image.data.set([62 + 34 * line, 76 - 4 * line, 100 - 48 * line, 255 * body * (0.27 + deep + 0.34 * line)], i * 4);
+  }
+  c2.putImageData(image, 0, 0);
+  ctx.drawImage(canvas, 0, 0, res, res);
+}
+
+export function createBoardTopTexture(roads: Point2[][], boardSize = 12, res = 1024, damp?: { wet: Set<string>; road: Set<string> }) {
+  const { canvas, ctx } = boardCanvas(res);
 
   // Crisp, bright warm-ivory Japanese Washi cardstock (real Nano Banana 3 Kozo Washi photograph!)
   ctx.fillStyle = '#fbf7ee';
@@ -234,6 +285,8 @@ export function createBoardTopTexture(roadPoints: Point2[], boardSize = 12, res 
     // Draw full-bleed real photographed paper at 100% fidelity (zero fake canvas lines!)
     ctx.drawImage(paperImage, 0, 0, res, res);
   }
+
+  if (damp) paintDamp(ctx, damp.wet, damp.road, Math.round(boardSize / 2), res);
 
   // Ultra-subtle crisp paper edge bevel (no thick pink border painted on top!)
   ctx.strokeStyle = 'rgba(255, 253, 248, 0.55)';
@@ -280,66 +333,31 @@ export function createBoardTopTexture(roadPoints: Point2[], boardSize = 12, res 
   ctx.restore();
 
   // Road 2: only a soft contact shadow is painted here; the folded ribbon itself is real geometry (roadStrip.ts)
-  const pts = roadPoints.map((pt) => ({ x: toPx(pt.x), y: toPx(pt.y) }));
+  const lines = roads.map((road) => road.map((pt) => ({ x: toPx(pt.x), y: toPx(pt.y) })));
   const HALF_W = 38;
-
-  // Compute left/right mitered ribbon boundary vertices at every road waypoint
-  const leftEdge: { x: number; y: number }[] = [];
-  const rightEdge: { x: number; y: number }[] = [];
-  for (let i = 0; i < pts.length; i++) {
-    const p = pts[i];
-    if (i === 0 || i === pts.length - 1) {
-      const a = i === 0 ? pts[0] : pts[i - 1];
-      const b = i === 0 ? pts[1] : pts[i];
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const nx = -dy / len;
-      const ny = dx / len;
-      leftEdge.push({ x: p.x + nx * HALF_W, y: p.y + ny * HALF_W });
-      rightEdge.push({ x: p.x - nx * HALF_W, y: p.y - ny * HALF_W });
-    } else {
-      const prev = pts[i - 1];
-      const next = pts[i + 1];
-      const d1x = p.x - prev.x, d1y = p.y - prev.y;
-      const l1 = Math.hypot(d1x, d1y) || 1;
-      const n1x = -d1y / l1, n1y = d1x / l1;
-
-      const d2x = next.x - p.x, d2y = next.y - p.y;
-      const l2 = Math.hypot(d2x, d2y) || 1;
-      const n2x = -d2y / l2, n2y = d2x / l2;
-
-      const mx = n1x + n2x;
-      const my = n1y + n2y;
-      const mLen = Math.hypot(mx, my) || 1;
-      const ux = mx / mLen, uy = my / mLen;
-      const dot = Math.max(0.35, ux * n1x + uy * n1y);
-      const miterLen = Math.min(HALF_W * 1.65, HALF_W / dot);
-      leftEdge.push({ x: p.x + ux * miterLen, y: p.y + uy * miterLen });
-      rightEdge.push({ x: p.x - ux * miterLen, y: p.y - uy * miterLen });
-    }
-  }
 
   // 1. Soft contact shadow under the 3D ribbon. The shape is drawn off-canvas; only its blurred shadow lands here.
   ctx.save();
   const away = res * 2;
   ctx.translate(-away, 0);
   ctx.shadowColor = 'rgba(38, 31, 22, 0.45)';
-  ctx.shadowBlur = 11;
-  ctx.shadowOffsetX = away + 3;
-  ctx.shadowOffsetY = 4;
+  // The canvas scale does not reach shadows.
+  ctx.shadowBlur = 11 * BOARD_SHARPNESS;
+  ctx.shadowOffsetX = (away + 3) * BOARD_SHARPNESS;
+  ctx.shadowOffsetY = 4 * BOARD_SHARPNESS;
+  // Bevel joins give the chamfered outer corners of the folded strip.
   ctx.beginPath();
-  ctx.moveTo(leftEdge[0].x, leftEdge[0].y);
-  for (let i = 1; i < leftEdge.length; i++) ctx.lineTo(leftEdge[i].x, leftEdge[i].y);
-  for (let i = rightEdge.length - 1; i >= 0; i--) ctx.lineTo(rightEdge[i].x, rightEdge[i].y);
-  ctx.closePath();
-  ctx.fillStyle = '#000';
-  ctx.fill();
+  for (const pts of lines) pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.lineWidth = HALF_W * 2;
+  ctx.lineJoin = 'bevel';
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = '#000';
+  ctx.stroke();
   ctx.restore();
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 16;
   return tex;
 }
 
@@ -348,11 +366,50 @@ export function createBoardTopTexture(roadPoints: Point2[], boardSize = 12, res 
  * Kozo Washi fibers, delicate Kinpaku-gold border and fold grid — clean book-page back with no
  * duplicated road so 180° stamp-flips look crisp and uncluttered.
  */
-export function createBoardBottomTexture(_roadPoints: Point2[], _boardSize = 12, res = 1024) {
-  const canvas = document.createElement('canvas');
-  canvas.width = res;
-  canvas.height = res;
-  const ctx = get2d(canvas);
+/**
+ * The road as it shows on the back of the sheet: pressed through the paper, pale on the indigo, with the way it runs.
+ * Whoever walks under the sheet walks on this, and a flap turned over brings its piece of it to the top.
+ */
+function paintRoadShowingThrough(ctx: CanvasRenderingContext2D, road: Point2[], toPx: (v: number) => number, width: number) {
+  if (road.length < 2) return;
+  const pts = road.map((p) => [toPx(p.x), toPx(p.y)] as const);
+  const along = () => {
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.stroke();
+  };
+  ctx.save();
+  ctx.lineJoin = 'miter';
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = 'rgba(232, 222, 200, 0.5)';
+  ctx.lineWidth = width + 5;
+  along();
+  ctx.strokeStyle = '#34445d';
+  ctx.lineWidth = width - 3;
+  along();
+  // Chevrons that point the way the beetles go.
+  ctx.strokeStyle = 'rgba(232, 222, 200, 0.42)';
+  ctx.lineWidth = 3.5;
+  ctx.lineJoin = 'round';
+  const [step, arm] = [width * 1.7, width * 0.2];
+  for (let i = 1; i < pts.length; i++) {
+    const [[ax, ay], [bx, by]] = [pts[i - 1], pts[i]];
+    const length = Math.hypot(bx - ax, by - ay);
+    const [ux, uy] = [(bx - ax) / length, (by - ay) / length];
+    for (let d = step * 0.75; d < length - step * 0.4; d += step) {
+      const [x, y] = [ax + ux * d, ay + uy * d];
+      ctx.beginPath();
+      ctx.moveTo(x - ux * arm - uy * arm, y - uy * arm + ux * arm);
+      ctx.lineTo(x + ux * arm, y + uy * arm);
+      ctx.lineTo(x - ux * arm + uy * arm, y - uy * arm - ux * arm);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+export function createBoardBottomTexture(roads: Point2[][], _boardSize = 12, res = 1024) {
+  const { canvas, ctx } = boardCanvas(res);
 
   // Deep Aizome / Sumi-e Indigo Washi base
   ctx.fillStyle = '#253348';
@@ -388,6 +445,8 @@ export function createBoardBottomTexture(_roadPoints: Point2[], _boardSize = 12,
     }
   }
 
+  for (const road of roads) paintRoadShowingThrough(ctx, road, (v) => ((v + _boardSize / 2) / _boardSize) * res, (0.9 / _boardSize) * res);
+
   // Crisp double-framed Kinpaku gold border on underside
   ctx.strokeStyle = 'rgba(214, 182, 114, 0.34)';
   ctx.lineWidth = 4;
@@ -418,7 +477,7 @@ export function createBoardBottomTexture(_roadPoints: Point2[], _boardSize = 12,
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 16;
   return tex;
 }
 

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>CREASE sound lab</title>
+    <style>
+      body { font: 13px ui-monospace, monospace; background: #f4efe4; color: #2a2620; margin: 16px; }
+      button { margin: 2px; padding: 4px 8px; font: inherit; }
+      pre { white-space: pre; }
+    </style>
+  </head>
+  <body>
+    <h3>CREASE sound lab</h3>
+    <div>tension <input id="tension" type="range" min="0" max="1" step="0.01" value="0" /></div>
+    <p>Scenes (rendered first, then played)</p>
+    <div id="scenes"></div>
+    <p>Single sounds</p>
+    <div id="buttons"></div>
+    <pre id="report">rendering...</pre>
+    <script type="module" src="/src/view/soundLab.ts"></script>
+  </body>
+</html>

@@ -1,15 +1,13 @@
-// Permanent per-tower-type mastery: XP = kills with that type. Numbers here are the single source of truth.
+// Permanent per-tower-type mastery: XP = kills with that type. Stored here; the numbers live in sim/progression.ts.
 import { readStored, writeStored } from './storage.ts';
 import { t } from './i18n.ts';
 import { TOWER_DEFS } from './gameDefs.ts';
 import type { TowerKey } from './gameDefs.ts';
+import { MASTERY_THRESHOLDS, masteryDamageMult as damageMult, masteryLevelFor, masteryRangeMult as rangeMult } from './sim/progression.ts';
+
+export { MASTERY_THRESHOLDS }; // for the puzzle generator
 
 const KEY = 'crease_mastery';
-/** Kills needed for Lv1..Lv5. */
-export const MASTERY_THRESHOLDS = [0, 25, 75, 175, 350];
-/** Bonus per level above 1 (Lv5 = +12% damage, +8% range). */
-export const MASTERY_DMG_PER_LEVEL = 0.03;
-export const MASTERY_RANGE_PER_LEVEL = 0.02;
 
 function load(): Partial<Record<TowerKey, number>> {
   try {
@@ -22,20 +20,20 @@ function load(): Partial<Record<TowerKey, number>> {
 
 let kills = load();
 
-const levelFor = (n: number) => MASTERY_THRESHOLDS.filter((th) => n >= th).length;
+export const masteryKills = () => kills;
 
-export function masteryLevel(type: TowerKey): number {
-  return levelFor(kills[type] ?? 0);
+function masteryLevel(type: TowerKey): number {
+  return masteryLevelFor(kills[type] ?? 0);
 }
 
-export function masteryProgress(type: TowerKey): { level: number; kills: number; next: number | null } {
+function masteryProgress(type: TowerKey): { level: number; kills: number; next: number | null } {
   const n = kills[type] ?? 0;
-  const level = levelFor(n);
+  const level = masteryLevelFor(n);
   return { level, kills: n, next: MASTERY_THRESHOLDS[level] ?? null };
 }
 
-export const masteryDamageMult = (type: TowerKey) => 1 + (masteryLevel(type) - 1) * MASTERY_DMG_PER_LEVEL;
-export const masteryRangeMult = (type: TowerKey) => 1 + (masteryLevel(type) - 1) * MASTERY_RANGE_PER_LEVEL;
+export const masteryDamageMult = (type: TowerKey) => damageMult(kills, type);
+export const masteryRangeMult = (type: TowerKey) => rangeMult(kills, type);
 
 /** Counts a kill in memory; returns the new level when it just leveled up, else 0. */
 export function addMasteryKill(type: TowerKey): number {

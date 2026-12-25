@@ -22,6 +22,8 @@ function load(part: string): Promise<Group> {
             child.castShadow = true;
             child.receiveShadow = true;
             if (child.geometry) child.geometry.userData.shared = true;
+            child.material.userData.shared = true; // clones of a part use its material
+            for (const tex of [child.material.map, child.material.normalMap]) if (tex) tex.anisotropy = 16;
           }
         });
         return gltf.scene;

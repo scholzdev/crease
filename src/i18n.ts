@@ -15,10 +15,13 @@ const missing = new Set<string>(); // texts without an English entry, for spotti
 export function t(de: string, vars?: Record<string, string | number>): string {
   let s = de;
   if (LANG === 'en') {
-    const en = EN[de];
+    // Level files carry free text: a name like "constructor" must not find Object.prototype.
+    const en = Object.hasOwn(EN, de) ? EN[de] : undefined;
     if (en === undefined) missing.add(de);
     else s = en;
   }
+  // A number and its per cent sign stay on one line.
+  s = s.replaceAll(' %', '\u00a0%');
   return vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s;
 }
 

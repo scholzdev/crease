@@ -5,203 +5,286 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CREASE — Free-Fold Origami Tower Defense</title>
     <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/hud.css" />
+    <link rel="stylesheet" href="/src/ui/ui.css" />
+    <link rel="stylesheet" href="/src/ui/editor.css" />
   </head>
   <body>
     <div id="canvas-root"></div>
 
-    <!-- Minimal editorial HUD -->
-    <header class="hud-top">
-      <div class="brand">
-        <span class="brand-title">CREASE</span>
-        <span class="brand-sub">Origami Puzzles</span>
-      </div>
+    <!-- Creases on the sheet: the one the mouse asks about, and a number seal at the end of each -->
+    <svg id="crease-glow" aria-hidden="true"><polyline /></svg>
+    <div id="crease-seals"></div>
+    <div id="bend-tags" aria-hidden="true"></div>
 
-      <div class="level-bar" id="level-bar"></div>
-
-      <div class="stats">
-        <div class="stat">
-          <span class="stat-label">WELLE</span>
-          <span class="stat-value" id="ui-wave">1 / 6</span>
+    <!-- Everything below lies on the desk around the sheet. [data-panel]: the camera keeps the sheet clear of it. -->
+    <div class="desk-top">
+      <section class="slip level-slip" data-panel>
+        <h1 id="puzzle-title"></h1>
+        <p id="puzzle-goal"></p>
+        <!-- The next move, in the levels that bring a new one -->
+        <p class="guide" id="guide" hidden><span id="guide-text" role="status"></span><button type="button" id="guide-skip" title="Tipps ausblenden" aria-label="Tipps ausblenden">×</button></p>
+        <!-- What the last boss will do with the sheet as it lies, bend by bend -->
+        <details id="boss-plan" class="boss-plan" hidden>
+          <summary>Sein Plan mit dem Blatt, wie es jetzt liegt</summary>
+          <div aria-live="polite"></div>
+        </details>
+        <div class="hints" aria-live="polite">
+          <p class="hint" hidden></p>
+          <p class="hint" hidden></p>
+          <p class="hint" hidden></p>
         </div>
-        <div class="stat">
-          <span class="stat-label">PAPIER</span>
-          <span class="stat-value" id="ui-gold">55</span>
-        </div>
-        <div class="stat">
-          <span class="stat-label">LEBEN</span>
-          <span class="stat-value" id="ui-lives">10</span>
-        </div>
-      </div>
+        <button type="button" id="btn-hint" class="btn-hint">Hinweis zeigen</button>
+      </section>
 
-      <div class="top-actions">
-        <button id="btn-wave" class="btn-primary">Welle starten</button>
-        <button id="btn-pause" class="btn-ghost" title="Taktik-Pause (Taste P)">⏸</button>
-        <button id="btn-speed" class="btn-ghost" title="Spieltempo 1× / 2×">1×</button>
-        <button id="btn-flipview" class="btn-ghost" title="Blatt umdrehen (Taste F)">⇅</button>
-        <button id="btn-collection" class="btn-ghost" title="Sammlung: Türme & Falten (Taste C)">📖</button>
-        <button id="btn-mute" class="btn-ghost" title="Ton an/aus (Taste M)">🔊</button>
-        <button id="btn-reset" class="btn-ghost" title="Neu starten">↺</button>
-        <button id="btn-menu" class="btn-ghost" title="Hauptmenü (Esc)">☰</button>
-      </div>
-    </header>
+      <section class="slip wave-slip" data-panel>
+        <dl class="stats">
+          <div class="stat"><dt>Papier</dt><dd id="ui-gold">55</dd></div>
+          <div class="stat"><dt>Leben</dt><dd id="ui-lives">10</dd></div>
+          <div class="stat"><dt>Welle</dt><dd id="ui-wave">1 / 6</dd></div>
+        </dl>
+        <div class="wave-intel" id="wave-intel"></div>
+        <button type="button" id="btn-wave" class="btn-wave" title="Leertaste">Welle starten</button>
+        <div class="controls">
+          <button type="button" id="btn-pause" class="btn-ghost" data-key="P" title="Taktik-Pause (Taste P)">⏸</button>
+          <button type="button" id="btn-speed" class="btn-ghost" title="Spieltempo 1× / 2×">1×</button>
+          <button type="button" id="btn-flipview" class="btn-ghost" data-key="F" title="Blatt wenden: Rückseite ansehen (Taste F)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13 12 7l9 6-9 6Z" /><path d="M5 7.5C8 3.5 16 3.5 19 7.5m0-3.5v3.5h-3.5" /></svg>
+          </button>
+          <button type="button" id="btn-collection" class="btn-ghost" title="Sammlung: Türme & Falten (Taste C)">📖</button>
+          <button type="button" id="btn-mute" class="btn-ghost" title="Ton an/aus (Taste M)">🔊</button>
+          <button type="button" id="btn-reset" class="btn-ghost" title="Neu starten">↺</button>
+          <button type="button" id="btn-menu" class="btn-ghost" title="Hauptmenü (Esc)">☰</button>
+        </div>
+      </section>
 
-    <div class="puzzle-banner" id="puzzle-banner">
-      <strong id="puzzle-title">Puzzle 1: Die Klippe</strong>
-      <span id="puzzle-goal"></span>
-      <div class="wave-intel" id="wave-intel"></div>
+      <!-- The level editor, in place of the wave slip while a sheet is being made (src/ui/editor.ts) -->
+      <section class="slip editor-slip" id="editor" data-panel hidden>
+        <div class="editor-head">
+          <h1>Blatt bearbeiten</h1>
+          <button type="button" class="paper-link editor-step" id="editor-undo" title="Rückgängig (Strg+Z)" aria-label="Rückgängig (Strg+Z)">↶</button>
+          <button type="button" class="paper-link editor-step" id="editor-redo" title="Wiederholen (Strg+Umschalt+Z)" aria-label="Wiederholen (Strg+Umschalt+Z)">↷</button>
+        </div>
+        <div class="editor-tools editor-tabs" role="group">
+          <button type="button" class="editor-tool" data-edit-tool="road">Straße</button>
+          <button type="button" class="editor-tool" data-edit-tool="tower">Türme</button>
+          <button type="button" class="editor-tool" data-edit-tool="waves">Wellen</button>
+          <button type="button" class="editor-tool" data-edit-tool="sheet">Blatt</button>
+          <button type="button" class="editor-tool" data-edit-tool="offer">Angebot</button>
+        </div>
+        <div class="editor-kinds" id="editor-kinds" hidden></div>
+        <div id="editor-roads" hidden>
+          <div class="editor-tools editor-list" id="editor-road-list" role="group"></div>
+          <div class="editor-row">
+            <button type="button" class="paper-link" id="editor-road-add">+ Straße</button>
+            <button type="button" class="paper-link" id="editor-road-remove">Straße entfernen</button>
+          </div>
+        </div>
+        <p class="editor-help" id="editor-help"></p>
+        <button type="button" id="editor-done" class="btn-indigo editor-done" hidden>Fertig</button>
+        <div id="editor-waves" hidden>
+          <ol id="editor-wave-list" class="editor-wave-list"></ol>
+          <div class="editor-row">
+            <button type="button" class="paper-link" id="editor-wave-add">+ Welle</button>
+            <button type="button" class="paper-link" id="editor-wave-remove">Welle entfernen</button>
+          </div>
+          <div class="editor-tools editor-list" id="editor-stream-list" role="group"></div>
+          <div class="editor-row">
+            <button type="button" class="paper-link" id="editor-stream-add">+ Zug</button>
+            <button type="button" class="paper-link" id="editor-stream-remove">Zug entfernen</button>
+          </div>
+          <div id="editor-wave-fields" class="editor-grid"></div>
+        </div>
+        <div id="editor-sheet" hidden>
+          <label class="editor-field"><span>Name</span><input type="text" id="editor-name" autocomplete="off" spellcheck="false" /></label>
+          <label class="editor-field"><span>Ziel</span><textarea id="editor-goal" rows="3"></textarea></label>
+          <div class="editor-grid">
+            <label class="editor-field"><span>Startpapier</span><input type="number" data-sheet="startPaper" /></label>
+            <label class="editor-field"><span>Leben</span><input type="number" data-sheet="lives" /></label>
+            <label class="editor-field"><span>Par</span><input type="number" data-sheet="par" placeholder="keins" /></label>
+            <label class="editor-field"><span>Höchstens Türme</span><input type="number" data-sheet="maxTowers" placeholder="beliebig" /></label>
+          </div>
+          <label class="editor-check"><input type="checkbox" data-sheet="lockTowers" /><span>Türme fest</span></label>
+          <label class="editor-check"><input type="checkbox" data-sheet="noPay" /><span>Kein Lohn</span></label>
+          <div class="editor-field">
+            <span>Hinweise: keiner oder zwei bis drei</span>
+            <input type="text" data-hint autocomplete="off" />
+            <input type="text" data-hint autocomplete="off" />
+            <input type="text" data-hint autocomplete="off" />
+          </div>
+        </div>
+        <div id="editor-offer" hidden>
+          <div class="editor-tools editor-picks" id="editor-picks" role="group"></div>
+          <div class="editor-offer-row">
+            <span>Falzen</span>
+            <div class="editor-switch" role="group"><button type="button" data-offer="folds">Alle</button><button type="button" data-offer="folds" data-only="1">Nur diese</button></div>
+          </div>
+          <div class="editor-offer-row">
+            <span>Kirigami-Felder</span>
+            <div class="editor-switch" role="group"><button type="button" data-offer="cuts">Alle</button><button type="button" data-offer="cuts" data-only="1">Nur diese</button></div>
+          </div>
+          <div class="editor-offer-row">
+            <span>Türme im Laden</span>
+            <div class="editor-switch" role="group"><button type="button" data-offer="towers">Alle</button><button type="button" data-offer="towers" data-only="1">Nur diese</button></div>
+          </div>
+          <p class="editor-help" id="editor-towers-fixed" hidden>Die Türme sind fest: Im Laden gibt es keine.</p>
+          <div class="editor-kinds" id="editor-offer-kinds" hidden></div>
+        </div>
+        <div class="editor-actions">
+          <button type="button" class="btn-indigo" data-edit="play">Testspiel</button>
+          <button type="button" class="paper-link" data-edit="save">Speichern</button>
+          <button type="button" class="paper-link" id="editor-close" data-edit="close">Schließen</button>
+        </div>
+        <!-- Last in the slip: a message that comes or goes must not move a control under the pointer. -->
+        <div class="editor-says">
+          <p id="editor-status" class="editor-status" role="status"></p>
+          <ul id="editor-problems" class="custom-problems editor-problems" hidden></ul>
+          <button type="button" id="editor-nodetours" class="paper-link" hidden>Umleitungen entfernen</button>
+        </div>
+      </section>
     </div>
 
-    <!-- Interactive Step-by-Step Tutorial Card -->
-    <aside class="tutorial-card hidden" id="tutorial-card">
-      <div class="tut-head">
-        <span class="tut-step" id="tut-step">TUTORIAL 1 / 6</span>
-        <button class="tut-skip" id="tut-skip" title="Tutorial beenden">Überspringen ×</button>
-      </div>
-      <strong id="tut-title">Kamera drehen</strong>
-      <p id="tut-desc">Halte Linksklick gedrückt und ziehe, um das Origami-Blatt frei in 3D zu drehen.</p>
-      <div class="tut-bar"><div class="tut-bar-fill" id="tut-bar-fill"></div></div>
-    </aside>
+    <div class="desk-bottom">
+      <!-- Tatō, the folded paper case: what this level offers -->
+      <section class="tool-folder" data-panel>
+        <div class="tool-group">
+          <h2>Türme</h2>
+          <div class="tools">
+            <button type="button" class="tool-btn" data-mode="tower" data-type="watchtower">
+              <span class="art"></span>
+              <span class="price"></span>
+              <strong>Wachturm</strong>
+            </button>
+            <button type="button" class="tool-btn" data-mode="tower" data-type="crane">
+              <span class="art"></span>
+              <span class="price"></span>
+              <strong>Kranich</strong>
+            </button>
+            <button type="button" class="tool-btn" data-mode="tower" data-type="mortar">
+              <span class="art"></span>
+              <span class="price"></span>
+              <strong>Mörser</strong>
+            </button>
+            <button type="button" class="tool-btn" data-mode="tower" data-type="prism">
+              <span class="art"></span>
+              <span class="price"></span>
+              <strong>Prisma</strong>
+            </button>
+            <button type="button" class="tool-btn" data-mode="tower" data-type="ink">
+              <span class="art"></span>
+              <span class="price"></span>
+              <strong>Tinte</strong>
+            </button>
+            <button type="button" class="tool-btn" data-mode="tower" data-type="ridge">
+              <span class="art"></span>
+              <span class="price"></span>
+              <strong>Gratwächter</strong>
+            </button>
+            <button type="button" class="tool-btn" data-mode="tower" data-type="snapper">
+              <span class="art"></span>
+              <span class="price"></span>
+              <strong>Klappmaul</strong>
+            </button>
+            <button type="button" class="tool-btn" data-mode="tower" data-type="stapler">
+              <span class="art"></span>
+              <span class="price"></span>
+              <strong>Tacker</strong>
+            </button>
+            <button type="button" class="tool-btn" data-mode="tower" data-type="pinwheel">
+              <span class="art"></span>
+              <span class="price"></span>
+              <strong>Windrad</strong>
+            </button>
+            <button type="button" class="tool-btn" data-mode="tower" data-type="lantern">
+              <span class="art"></span>
+              <span class="price"></span>
+              <strong>Laterne</strong>
+            </button>
+          </div>
+        </div>
+        <div class="tool-group">
+          <h2>Falzen</h2>
+          <div class="tools">
+            <button type="button" class="tool-btn fold-tool" data-mode="fold" data-type="wall">
+              <span class="art"></span>
+              <span class="price"></span>
+              <strong>90° Wand</strong>
+            </button>
+            <button type="button" class="tool-btn fold-tool" data-mode="fold" data-type="pleat">
+              <span class="art"></span>
+              <span class="price"></span>
+              <strong>Pleat</strong>
+            </button>
+            <button type="button" class="tool-btn fold-tool" data-mode="fold" data-type="flip">
+              <span class="art"></span>
+              <span class="price"></span>
+              <strong>180° Flip</strong>
+            </button>
+            <button type="button" class="tool-btn fold-tool" data-mode="kirigami" data-type="kirigami">
+              <span class="art"></span>
+              <span class="price"></span>
+              <strong>Kirigami</strong>
+            </button>
+          </div>
+        </div>
+      </section>
 
-    <!-- Hover Stats Inspector (shown above bottom dock on hover) -->
-    <div id="hover-info" class="hover-info hidden"></div>
+      <section class="my-folds" data-panel>
+        <h2>Deine Falzen</h2>
+        <p id="my-folds-empty">Nimm eine Falz und klicke eine Linie auf dem Blatt.</p>
+        <div id="my-folds-row"></div>
+      </section>
+
+      <!-- What the mouse rests on: a tool, a tower, a beetle -->
+      <div id="hover-info" class="slip hover-info hidden"></div>
+      <div id="toast" class="toast hidden" role="status"></div>
+      <div id="reach-key" class="reach-key" hidden></div>
+    </div>
 
     <!-- Tower panel: opens on click on a tower -->
     <div id="tower-panel" class="tower-panel hidden" role="dialog" aria-label="Turm"></div>
 
-    <!-- Bottom control dock: Build Towers + Place Custom Folds + Toggle Your Folds -->
-    <footer class="hud-bottom">
-      <div class="dock-section">
-        <span class="dock-label">TÜRME (Feld anklicken)</span>
-        <div class="dock-row">
-          <button class="tool-btn active" data-mode="tower" data-type="watchtower">
-            <span class="swatch swatch-white"></span>
-            <span>
-              <strong>Wachturm</strong>
-              <small>60 · Schnell</small>
-            </span>
-          </button>
-          <button class="tool-btn" data-mode="tower" data-type="crane">
-            <span class="swatch swatch-blue"></span>
-            <span>
-              <strong>Kranich</strong>
-              <small>90 · Sniper</small>
-            </span>
-          </button>
-          <button class="tool-btn" data-mode="tower" data-type="mortar">
-            <span class="swatch swatch-ochre"></span>
-            <span>
-              <strong>Mörser</strong>
-              <small>80 · Splash</small>
-            </span>
-          </button>
-          <button class="tool-btn" data-mode="tower" data-type="prism">
-            <span class="swatch swatch-prism"></span>
-            <span>
-              <strong>Prisma</strong>
-              <small>85 · Laser</small>
-            </span>
-          </button>
-          <button class="tool-btn" data-mode="tower" data-type="ink">
-            <span class="swatch swatch-ink"></span>
-            <span>
-              <strong>Tinte</strong>
-              <small>75 · Rorschach</small>
-            </span>
-          </button>
-          <button class="tool-btn" data-mode="tower" data-type="ridge">
-            <span class="swatch swatch-ridge"></span>
-            <span>
-              <strong>Gratwächter</strong>
-              <small>95 · nur Wand</small>
-            </span>
-          </button>
-          <button class="tool-btn" data-mode="tower" data-type="snapper">
-            <span class="swatch swatch-snapper"></span>
-            <span>
-              <strong>Klappmaul</strong>
-              <small>70 · Scharnier</small>
-            </span>
-          </button>
-          <button class="tool-btn" data-mode="tower" data-type="stapler">
-            <span class="swatch swatch-stapler"></span>
-            <span>
-              <strong>Tacker</strong>
-              <small>40 · nur flach</small>
-            </span>
-          </button>
-        </div>
-      </div>
-
-      <div class="dock-divider"></div>
-
-      <div class="dock-section">
-        <span class="dock-label">FALZEN & KIRIGAMI</span>
-        <div class="dock-row">
-          <button class="tool-btn fold-tool" data-mode="fold" data-type="wall">
-            <span class="swatch swatch-terra"></span>
-            <span>
-              <strong>90° Wand</strong>
-              <small>45 · Klippe</small>
-            </span>
-          </button>
-          <button class="tool-btn fold-tool" data-mode="fold" data-type="pleat">
-            <span class="swatch swatch-pleat"></span>
-            <span>
-              <strong>Pleat</strong>
-              <small>65 · Stauchen</small>
-            </span>
-          </button>
-          <button class="tool-btn fold-tool" data-mode="fold" data-type="flip">
-            <span class="swatch swatch-flip"></span>
-            <span>
-              <strong>180° Flip</strong>
-              <small>80 · Umschlag</small>
-            </span>
-          </button>
-          <button class="tool-btn fold-tool" data-mode="kirigami" data-type="kirigami">
-            <span class="swatch swatch-kirigami"></span>
-            <span>
-              <strong>Kirigami</strong>
-              <small>50 · 1×1 Podest</small>
-            </span>
-          </button>
-        </div>
-      </div>
-
-      <div class="dock-divider"></div>
-
-      <div class="dock-section dock-folds">
-        <span class="dock-label">DEINE FALZEN (1–5)</span>
-        <div class="dock-row" id="my-folds-row">
-          <span class="empty-hint">Noch keine Falz geritzt</span>
-        </div>
-      </div>
-    </footer>
-
-    <div id="toast" class="toast hidden"></div>
-    <!-- 1-of-3 Origami Relic Draft between waves (Free Play) -->
-    <div id="relic-overlay" class="overlay hidden">
-      <div class="relic-card-wrap">
-        <h2>Wähle 1 Origami-Relikt</h2>
-        <p class="relic-sub">Forme deine Strategie für die nächsten Wellen</p>
-        <div class="relic-grid" id="relic-grid"></div>
-      </div>
-    </div>
-
-    <!-- Hauptmenü; steht vor der Sammlung, damit die Sammlung darüber liegt -->
+    <!-- Title. What covers the board lies in a stack (src/ui/layers.ts); the order here does not matter. -->
     <div id="main-menu" class="overlay hidden">
       <div class="overlay-card menu-card" role="dialog" aria-modal="true" aria-labelledby="menu-title" tabindex="-1">
         <h2 id="menu-title">CREASE</h2>
         <p>Origami Puzzles</p>
         <div class="menu-page" data-page="main">
-          <button type="button" class="menu-link menu-link-primary" data-act="play">Weiterspielen</button>
-          <button type="button" class="menu-link" data-act="new-game" hidden>Neues Spiel</button>
+          <button type="button" class="menu-link menu-link-primary" data-act="play">Spielen</button>
+          <button type="button" class="menu-link" data-act="map">Faltbuch</button>
+          <button type="button" class="menu-link" data-act="custom">Eigene Blätter</button>
           <button type="button" class="menu-link" data-act="collection">Sammlung</button>
           <button type="button" class="menu-link" data-act="settings">Einstellungen</button>
+          <button type="button" class="menu-link" data-act="new-game" hidden>Neues Spiel</button>
         </div>
-        <div class="menu-page" data-page="levels" hidden>
-          <div id="menu-levels" class="menu-levels"></div>
-          <button type="button" class="btn-ghost-text" data-act="main">Zurück</button>
+        <div class="menu-page menu-confirm" data-page="new-game" hidden>
+          <h3>Neu anfangen?</h3>
+          <p>Das geht dabei verloren, und die Meisterschaft deiner Türme auch:</p>
+          <p id="menu-loss"></p>
+          <p>Sprache, Ton und Tempo bleiben.</p>
+          <div class="end-actions">
+            <button type="button" class="btn-indigo" data-act="main">Nein, weiterspielen</button>
+            <button type="button" class="paper-link danger" data-act="wipe">Ja, neu anfangen</button>
+          </div>
+        </div>
+        <div class="menu-page settings-view custom-view" data-page="custom" id="menu-custom" hidden>
+          <button type="button" class="settings-back" data-act="main">← Zurück</button>
+          <div class="settings-header">
+            <span class="reward-gem" aria-hidden="true"></span>
+            <h3>EIGENE BLÄTTER</h3>
+          </div>
+          <div class="settings-panel custom-panel">
+            <div class="custom-load-row">
+              <p>Lade ein Blatt aus einer Datei, oder zieh die Datei hierher.</p>
+              <button type="button" id="custom-load" class="btn-indigo">Datei laden</button>
+              <button type="button" id="custom-new" class="paper-link">Neues Blatt</button>
+              <input type="file" id="custom-file" accept=".json,application/json" hidden />
+            </div>
+            <p id="custom-status" class="custom-status" role="status"></p>
+            <ul id="custom-problems" class="custom-problems" hidden></ul>
+            <p id="custom-empty" class="custom-empty">Noch keine eigenen Blätter.</p>
+            <ul id="custom-list" class="custom-list"></ul>
+          </div>
         </div>
         <div class="menu-page settings-view" data-page="settings" hidden>
           <button type="button" class="settings-back" data-act="main">← Zurück</button>
@@ -223,10 +306,6 @@
               <div class="settings-row">
                 <span>Standard-Tempo</span>
                 <button type="button" id="menu-speed" class="settings-segment"></button>
-              </div>
-              <div class="settings-row">
-                <span>Fortschritt</span>
-                <button type="button" id="menu-reset" class="settings-danger"></button>
               </div>
             </div>
 
@@ -269,6 +348,13 @@
                 </div>
               </div>
               <div class="settings-row">
+                <span>Bildeffekte</span>
+                <div class="settings-toggle-wrap">
+                  <span id="menu-post-label" class="settings-toggle-state">An</span>
+                  <button type="button" id="menu-post" class="settings-toggle is-on" aria-label="Bildeffekte umschalten"></button>
+                </div>
+              </div>
+              <div class="settings-row">
                 <span>Qualität</span>
                 <button type="button" id="menu-quality" class="settings-segment"></button>
               </div>
@@ -308,36 +394,10 @@
       </div>
     </div>
 
-    <!-- Origami-Laden: nach jedem gelösten Puzzle und aus dem Hauptmenü; liegt über dem Menü -->
-    <div id="shop-overlay" class="overlay hidden">
-      <div class="overlay-card shop-card" role="dialog" aria-modal="true" aria-labelledby="shop-title" tabindex="-1">
-        <header class="shop-head">
-          <div>
-            <small id="shop-sub"></small>
-            <h2 id="shop-title">Origami-Laden</h2>
-          </div>
-          <div class="shop-balance">
-            <strong id="shop-seals"></strong>
-            <small id="shop-earned"></small>
-          </div>
-        </header>
-        <div id="shop-breakdown" class="shop-breakdown"></div>
-        <div id="shop-shelves"></div>
-        <div id="shop-actions" class="overlay-actions"></div>
-      </div>
-    </div>
-
-    <!-- Belohnung nach jedem gewonnenen Level: 1 von 3 Karten -->
-    <div id="reward-overlay" class="overlay hidden">
-      <div class="reward-card" role="dialog" aria-modal="true" aria-labelledby="reward-title" tabindex="-1">
-        <span class="reward-gem" aria-hidden="true"></span>
-        <h2 id="reward-title">Level geschafft</h2>
-        <p class="reward-sub">Wähle 1 von 3 Karten</p>
-        <p id="reward-seals" class="reward-seals"></p>
-        <div id="reward-grid" class="reward-grid"></div>
-        <button type="button" id="reward-skip" class="reward-skip">Überspringen (+25 Papier)</button>
-      </div>
-    </div>
+    <div id="map-overlay" class="overlay hidden"></div>
+    <div id="shop-overlay" class="overlay hidden"></div>
+    <div id="end-overlay" class="overlay hidden"></div>
+    <div id="ending-overlay" class="overlay hidden"></div>
 
     <!-- Sammlung: Türme & Falten mit Live-Vorschau -->
     <div id="collection-overlay" class="overlay hidden">
@@ -363,17 +423,6 @@
             <p id="collection-hint" class="collection-hint"></p>
             <div id="collection-text"></div>
           </div>
-        </div>
-      </div>
-    </div>
-
-    <div id="overlay" class="overlay hidden">
-      <div class="overlay-card">
-        <h2 id="overlay-title">Sieg!</h2>
-        <p id="overlay-desc">Alle Papier-Käfer abgewehrt.</p>
-        <div class="overlay-actions">
-          <button id="overlay-btn" class="btn-ghost-text">Nochmal</button>
-          <button id="overlay-next" class="btn-primary">Nächstes Puzzle →</button>
         </div>
       </div>
     </div>

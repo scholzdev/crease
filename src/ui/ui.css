@@ -1,0 +1,369 @@
+/* What covers the board: folding book, end screens, cards, shop, ending. Paper lying on the desk, in the HUD's ink and gold. */
+
+.btn-indigo {
+  height: 44px;
+  padding: 0 22px;
+  border: 0;
+  background: linear-gradient(100deg, #30476a 0 50%, var(--indigo) 50%);
+  color: #fffaf0;
+  font: 700 15px var(--serif);
+  transition: filter 0.12s ease;
+}
+.btn-indigo:hover { filter: brightness(1.16); }
+.btn-indigo kbd { margin-left: 8px; padding: 1px 6px; border: 1.5px solid rgba(255, 250, 240, 0.6); font: 700 11px/1.3 -apple-system, 'Segoe UI', sans-serif; }
+
+.paper-link {
+  height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--sumi);
+  font: 600 13px/1 inherit;
+  font-family: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgba(28, 40, 59, 0.4);
+  text-underline-offset: 4px;
+}
+.paper-link:hover { text-decoration-color: currentColor; }
+.paper-link.danger { color: var(--vermilion); }
+
+:is(.end-card, .map-desk, .ending, .menu-confirm) button:focus-visible { outline: 3px solid var(--vermilion); outline-offset: 2px; }
+
+.gold-purse { font-size: 15px; font-weight: 700; color: var(--sumi); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gold-purse::before, .won-gold:not(:empty)::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin: 0 9px 1px 2px;
+  background: #cf9a2e;
+  box-shadow: inset 0 0 0 1.5px var(--kinpaku);
+  transform: rotate(45deg);
+}
+
+.reward-gem {
+  display: block;
+  width: 26px;
+  height: 26px;
+  margin: 0 auto 6px;
+  background: conic-gradient(from 0deg, #f2da91 0 90deg, #c6993d 90deg 180deg, #9f7424 180deg 270deg, #e2c069 270deg 360deg);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+/* A seal of a level: stamped in vermilion, or only its outline. */
+.seal { width: 26px; height: 26px; flex: none; fill: none; stroke: rgba(28, 40, 59, 0.34); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.seal rect { stroke-dasharray: 2.2 2.2; }
+.seal.on { transform: rotate(-4deg); stroke: #fff6ea; }
+.seal.on rect { fill: var(--vermilion); stroke: var(--vermilion); stroke-dasharray: none; }
+.seals { display: flex; justify-content: center; gap: 5px; }
+
+/* ---------- the card on the table ---------- */
+.end-card {
+  width: min(720px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 24px 30px 22px;
+  text-align: center;
+  color: var(--sumi);
+  background:
+    linear-gradient(180deg, rgba(252, 249, 242, 0.93), rgba(244, 238, 224, 0.95)),
+    url('/textures/ui_washi_bg.jpg') center / cover #f7f2e6;
+  box-shadow: 0 1px 1px rgba(28, 40, 59, 0.22), 0 24px 60px rgba(28, 40, 59, 0.32);
+  outline: none;
+}
+.end-card h2 { margin: 0 0 14px; font: 700 26px/1.2 var(--serif); }
+.end-card > h2::before { content: ''; display: block; width: 15px; height: 15px; margin: 2px auto 12px; background: #cf9a2e; box-shadow: inset 0 0 0 2px var(--kinpaku); transform: rotate(45deg); }
+.lose-card > h2::before { background: none; box-shadow: inset 0 0 0 2px var(--quiet); }
+.lose-card { width: min(520px, calc(100vw - 24px)); }
+.end-sub { margin: 0 0 10px; font-size: 13px; color: #47423a; }
+.end-leaks { margin: 0; font-size: 15px; line-height: 1.45; }
+.end-hint { margin: 0; font: italic 15px/1.45 var(--serif); }
+.end-hint:not(:empty) { margin-top: 12px; padding-top: 12px; border-top: 1px dashed rgba(28, 40, 59, 0.3); }
+.end-taken { margin: 0; font-size: 13.5px; line-height: 1.45; }
+.end-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 12px; margin-top: 18px; }
+
+.won-seals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 8px; margin: 0 0 12px; padding: 12px 0; list-style: none; text-align: left; border-block: 1px solid rgba(28, 40, 59, 0.16); }
+.won-seals li { display: flex; align-items: center; gap: 11px; }
+.won-seals .seal { width: 40px; height: 40px; }
+.won-seals strong { display: block; font: 700 14px/1.2 var(--serif); }
+.won-seals small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; color: #47423a; }
+.won-seals .missing strong { color: var(--quiet); }
+@keyframes stamp {
+  from { transform: rotate(-14deg) scale(1.9); opacity: 0; }
+}
+.won-seals .fresh .seal { animation: stamp 0.28s cubic-bezier(0.3, 0, 0.2, 1) backwards; }
+.won-seals .fresh:nth-child(2) .seal { animation-delay: 0.22s; }
+.won-seals .fresh:nth-child(3) .seal { animation-delay: 0.44s; }
+.won-gold { margin: 0 0 4px; font-size: 14px; font-weight: 700; color: #6f5011; }
+.won-cards { margin-top: 14px; }
+
+/* ---------- upgrade cards ---------- */
+.deal { display: grid; grid-template-columns: repeat(3, minmax(0, 184px)); justify-content: center; gap: 14px; }
+.rcard-slot { display: flex; flex-direction: column; align-items: center; }
+.rcard {
+  --accent: #c85a3f;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 30px 22px 20px;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  background: #faf6ee center / 100% 100% no-repeat;
+  box-shadow: 0 6px 16px rgba(28, 40, 59, 0.18);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.rcard:hover, .rcard:focus-visible { transform: translateY(-5px); box-shadow: 0 14px 28px rgba(28, 40, 59, 0.26); }
+.rcard-tinte { background-image: url('/ui/cards/card_frame_tinte.jpg'); }
+.rcard-falz { --accent: #2b3e58; background-image: url('/ui/cards/card_frame_falz.jpg'); }
+.rcard-gold { --accent: #a87a22; background-image: url('/ui/cards/card_frame_gold.jpg'); }
+.rcard-tag { position: absolute; top: 7px; left: 50%; transform: translateX(-50%); padding: 3px 12px; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; color: #fff; background: var(--accent); white-space: nowrap; }
+.rcard-icon { width: 66%; margin: auto 0; object-fit: contain; pointer-events: none; }
+.rcard-body { display: flex; flex-direction: column; gap: 4px; }
+.rcard strong { font: 700 16px/1.15 var(--serif); }
+.rcard small { font-size: 11.5px; line-height: 1.36; color: #414a5e; }
+/* A low window: smaller cards, so the whole win screen fits. */
+@media (max-height: 800px) and (min-width: 701px) {
+  .deal { grid-template-columns: repeat(3, minmax(0, 158px)); }
+  .rcard { padding: 26px 16px 15px; }
+  .rcard strong { font-size: 14.5px; }
+  .rcard small { font-size: 10.5px; }
+  .end-card { padding-block: 16px 14px; }
+  .end-card > h2::before { margin-bottom: 8px; }
+}
+
+/* ---------- shop ---------- */
+.shop-card { width: min(780px, calc(100vw - 24px)); padding-top: 14px; text-align: left; }
+.shop-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.shop-head .paper-link { justify-self: start; margin-left: -10px; }
+.shop-head h2 { margin: 0; }
+.shop-head .gold-purse { justify-self: end; }
+.shop-card .end-sub { margin-top: 2px; text-align: center; }
+.shop-card h3 { margin: 16px 0 8px; padding-bottom: 5px; border-bottom: 1px solid rgba(28, 40, 59, 0.2); font: 700 15px var(--serif); }
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.shop-item { display: flex; flex-direction: column; padding: 10px 12px 9px; background: rgba(255, 253, 246, 0.72); box-shadow: inset 0 0 0 1px rgba(28, 40, 59, 0.14); }
+.shop-item strong { font: 700 14.5px/1.2 var(--serif); }
+.shop-item p { flex: 1; margin: 4px 0 8px; font-size: 12.5px; line-height: 1.4; color: #47423a; }
+.shop-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 36px; font-size: 13px; }
+.shop-foot .btn-indigo { height: 36px; padding: 0 14px; font-size: 13px; }
+.shop-owned { font-weight: 600; color: #47603a; }
+.shop-short { color: var(--vermilion); }
+.shop-swatch { display: block; height: 38px; margin: -2px -4px 9px; background-size: cover; box-shadow: inset 0 0 0 1px rgba(28, 40, 59, 0.22); }
+
+/* ---------- the folding book ---------- */
+#map-overlay, #ending-overlay { background: #cfc6b6 url('/textures/desk_linen.jpg') center / cover no-repeat; backdrop-filter: none; align-items: stretch; }
+.map-desk { flex: 1; min-width: 0; display: grid; grid-template-rows: auto 1fr auto; outline: none; color: var(--sumi); }
+.map-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 18px 22px 0; }
+.map-head h2 { margin: 0; font: 700 27px var(--serif); letter-spacing: 0.03em; }
+.map-head > .desk-link { justify-self: start; }
+.map-doors { justify-self: end; display: flex; align-items: center; gap: 8px; }
+.map-doors .gold-purse { margin-right: 8px; }
+.desk-link {
+  height: 42px;
+  padding: 0 15px;
+  border: 0;
+  color: var(--sumi);
+  font: 600 13.5px/1 inherit;
+  font-family: inherit;
+  background: linear-gradient(180deg, rgba(252, 249, 242, 0.93), rgba(244, 238, 224, 0.95)), url('/textures/ui_washi_bg.jpg') center / 480px #f7f2e6;
+  box-shadow: 0 1px 1px rgba(28, 40, 59, 0.22), 0 5px 12px rgba(28, 40, 59, 0.16);
+  transition: translate 0.12s ease;
+}
+.desk-link:hover { translate: 0 -2px; }
+
+.book-tray { display: flex; align-items: center; overflow-x: auto; padding: 34px 36px; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: rgba(28, 40, 59, 0.3) transparent; }
+.book { display: flex; margin: auto; filter: drop-shadow(0 16px 12px rgba(28, 40, 59, 0.3)); }
+/* One leaf of the strip. Each leans the other way from its neighbour, so the edges meet like mountain and valley folds. */
+.leaf {
+  --w: 178;
+  --lean: 22;
+  position: relative;
+  flex: none;
+  width: calc(var(--w) * 1px);
+  height: 308px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--sumi);
+  font: inherit;
+  scroll-snap-align: center;
+  background:
+    linear-gradient(90deg, rgba(28, 40, 59, 0.1), rgba(28, 40, 59, 0) 34%),
+    linear-gradient(180deg, rgba(252, 249, 242, 0.95), rgba(244, 238, 224, 0.97)),
+    url('/textures/ui_washi_bg.jpg') center / 480px #f7f2e6;
+  transform: skewY(atan(calc(var(--lean) / var(--w))));
+  transition: translate 0.14s ease;
+}
+.leaf:nth-child(even) {
+  transform: skewY(atan(calc(var(--lean) / var(--w) * -1)));
+  background:
+    linear-gradient(90deg, rgba(28, 40, 59, 0.03) 60%, rgba(28, 40, 59, 0.16)),
+    linear-gradient(180deg, rgba(244, 239, 228, 0.96), rgba(233, 225, 207, 0.98)),
+    url('/textures/ui_washi_bg.jpg') center / 480px #efe8d8;
+}
+.leaf > b { align-self: flex-start; margin: 12px 0 0 14px; font: 700 22px/1 var(--serif); }
+.leaf .sheet { width: 150px; margin-top: 16px; }
+.leaf > strong { margin-top: 14px; font: 700 16px/1.2 var(--serif); }
+.leaf .seals, .leaf-next { margin-top: auto; margin-bottom: 20px; }
+.leaf-next { padding: 5px 11px; background: var(--vermilion); color: #fff; font-size: 12px; font-weight: 700; }
+button.leaf:not(.shut, .locked):hover { translate: 0 -7px; }
+.leaf.next { translate: 0 -7px; }
+.leaf:focus-visible { outline: 3px solid var(--vermilion); outline-offset: -4px; }
+
+/* Still folded shut: a narrow leaf that shows its indigo back. */
+.leaf.shut, .leaf.spine, .leaf.cover { color: #f1e3c2; background: linear-gradient(90deg, #2d4262, #263954); }
+.leaf.shut:nth-child(even), .leaf.spine:nth-child(even), .leaf.cover:nth-child(even) { background: linear-gradient(90deg, #22334b, #1f2e45); }
+.leaf.shut { --w: 46; }
+.leaf.shut > b { align-self: center; margin: 14px 0 0; font-size: 17px; opacity: 0.75; }
+.leaf.spine { --w: 56; justify-content: center; }
+.leaf.spine span { writing-mode: vertical-rl; rotate: 180deg; font: 700 15px/1 var(--serif); letter-spacing: 0.08em; white-space: nowrap; }
+.leaf.spine i { font-style: normal; font-size: 19px; color: #e0b452; }
+.leaf.cover { justify-content: center; gap: 10px; padding: 0 14px; }
+.leaf.cover .sheet { margin: 0; }
+.leaf.cover > strong { margin: 0; font-size: 18px; }
+.leaf.cover small { font-size: 12.5px; line-height: 1.4; }
+.leaf.cover.locked > * { opacity: 0.55; }
+
+/* The sheet of a level, lying flat. */
+.leaf .sheet .road-edge { fill: none; stroke: var(--sumi); stroke-width: 2.2; }
+.leaf .sheet .road { fill: none; stroke: #dccba6; stroke-width: 1.5; }
+.leaf .sheet .wet { fill: rgba(58, 80, 118, 0.3); stroke: none; }
+.leaf .sheet .given { fill: none; stroke-dasharray: 0.9 0.9; }
+.leaf .sheet .crease { stroke-width: 0.8; }
+.leaf .sheet .gate path { fill: none; stroke: var(--vermilion); stroke-width: 0.55; stroke-linecap: round; }
+.leaf .sheet .lotus path { fill: #f1b9b0; stroke-width: 0.35; }
+.leaf.cover .sheet .top { fill: #30476a; }
+.leaf.cover .sheet path { stroke: #f1e3c2; }
+.leaf.cover .sheet .road { stroke: #30476a; }
+.leaf.cover .sheet .lotus path { fill: #e0b452; }
+
+.map-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px 20px; flex-wrap: wrap; min-height: 54px; padding: 0 22px 16px; font-size: 13px; color: #3c382f; }
+.seal-legend { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; padding: 0; list-style: none; }
+.seal-legend li { display: flex; align-items: center; gap: 7px; }
+.seal-legend .seal { width: 20px; height: 20px; }
+#map-note { margin: 0; font: italic 15px var(--serif); color: var(--vermilion); }
+
+/* ---------- the ending ---------- */
+#ending-overlay { align-items: center; }
+.ending {
+  width: min(820px, calc(100vw - 24px));
+  min-height: min(620px, calc(100dvh - 24px));
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: center;
+  align-items: center;
+  padding: 26px 24px 28px;
+  text-align: center;
+  color: var(--sumi);
+  background: linear-gradient(180deg, rgba(252, 249, 242, 0.93), rgba(244, 238, 224, 0.95)), url('/textures/ui_washi_bg.jpg') center / cover #f7f2e6;
+  box-shadow: 0 1px 1px rgba(28, 40, 59, 0.22), 0 24px 60px rgba(28, 40, 59, 0.3);
+  outline: none;
+}
+/* No perspective or transform here: the crane's white must multiply onto the paper of the card behind it. */
+.ending-stage { position: relative; width: min(400px, 78vw); aspect-ratio: 1; }
+.ending-sheet { position: absolute; inset: 9%; transform: perspective(900px) rotateX(54deg) rotateZ(45deg); transform-style: preserve-3d; animation: sheet-away 0.8s ease-in forwards; animation-delay: calc(var(--fold-at) + 1.9s); }
+.ending-core, .ending-flap, .ending-flap > div, .ending-sheet svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ending-core, .ending-flap .front { background: #fffdf6; box-shadow: inset 0 0 0 1.5px var(--sumi); }
+.ending-core { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+/* A corner of the sheet; it folds over onto the middle and shows its back. */
+.ending-flap { transform-style: preserve-3d; transform-origin: var(--at); animation: flap 0.7s ease-in-out forwards; animation-delay: calc(var(--fold-at) + var(--n) * 0.28s); }
+.ending-flap > div { clip-path: var(--corner); }
+.ending-flap .front { backface-visibility: hidden; }
+.ending-flap .rear { background: #3a5076; transform: translateZ(-0.6px); }
+.ending-flap:nth-of-type(2) { --corner: polygon(0 0, 50% 0, 0 50%); --at: 25% 25%; --ax: 1; --ay: -1; }
+.ending-flap:nth-of-type(odd) .rear { background: #31466a; }
+.ending-flap:nth-of-type(3) { --corner: polygon(50% 0, 100% 0, 100% 50%); --at: 75% 25%; --ax: 1; --ay: 1; }
+.ending-flap:nth-of-type(4) { --corner: polygon(100% 50%, 100% 100%, 50% 100%); --at: 75% 75%; --ax: 1; --ay: -1; }
+.ending-flap:nth-of-type(5) { --corner: polygon(0 50%, 50% 100%, 0 100%); --at: 25% 75%; --ax: 1; --ay: 1; }
+.ending-sheet path { fill: none; stroke: var(--vermilion); stroke-width: 0.17; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 0.5s ease-out forwards; animation-delay: calc(0.7s + var(--i) * var(--each)); }
+.ending-names span { position: absolute; inset: auto 0 6px; opacity: 0; font: italic 18px var(--serif); animation: name var(--each) linear forwards; animation-delay: calc(0.7s + var(--i) * var(--each)); }
+.ending-crane { position: absolute; inset: 4%; width: 92%; height: 92%; mix-blend-mode: multiply; opacity: 0; animation: crane 1.2s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; animation-delay: calc(var(--fold-at) + 2.4s); }
+.ending-words { visibility: hidden; animation: words 0.9s ease forwards; animation-delay: calc(var(--fold-at) + 3.3s); }
+.ending-words h2 { margin: 6px 0 0; font: 700 27px/1.25 var(--serif); }
+.ending-words p { margin: 8px 0 0; font-size: 15px; }
+.ending-seals { display: flex; justify-content: center; align-items: center; gap: 8px; font-weight: 700; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes name { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } }
+@keyframes flap { to { transform: rotate3d(var(--ax), var(--ay), 0, 178deg); } }
+@keyframes sheet-away { to { transform: perspective(900px) rotateX(54deg) rotateZ(45deg) scale(0.2); opacity: 0; } }
+@keyframes crane { from { opacity: 0; transform: translateY(18px) scale(0.6); } to { opacity: 1; transform: none; } }
+@keyframes words { from { opacity: 0; visibility: visible; } to { opacity: 1; visibility: visible; } }
+/* A click or a key skips to the last picture. */
+.ending.done * { animation-delay: 0s !important; animation-duration: 1ms !important; }
+
+/* ---------- title: new game ---------- */
+.menu-confirm {
+  max-width: 540px;
+  padding: 18px 26px 16px;
+  color: var(--sumi);
+  background: linear-gradient(180deg, rgba(252, 249, 242, 0.95), rgba(244, 238, 224, 0.97)), url('/textures/ui_washi_bg.jpg') center / 480px #f7f2e6;
+  box-shadow: 0 1px 1px rgba(28, 40, 59, 0.22), 0 10px 26px rgba(28, 40, 59, 0.22);
+  gap: 0;
+}
+.menu-confirm h3 { margin: 0 0 4px; font: 700 22px var(--serif); }
+.menu-confirm p { margin: 4px 0 0; font-size: 14px; line-height: 1.4; color: #47423a; }
+.menu-confirm #menu-loss { font-weight: 700; color: var(--sumi); }
+.menu-confirm .end-actions { margin-top: 12px; }
+
+/* ---------- the next move, in the level slip ---------- */
+.level-slip .guide { display: flex; align-items: flex-start; gap: 4px; margin-top: 9px; padding: 7px 2px 7px 10px; border-left: 3px solid var(--vermilion); background: rgba(179, 64, 47, 0.08); }
+.guide span { flex: 1; }
+.guide button { flex: none; width: 30px; height: 30px; margin: -5px 0; border: 0; background: none; color: var(--quiet); font-size: 17px; }
+.guide button:hover { color: var(--sumi); }
+@keyframes guided {
+  0%, 100% { box-shadow: 0 0 0 2px var(--vermilion); }
+  50% { box-shadow: 0 0 0 8px rgba(179, 64, 47, 0.22); }
+}
+.guided { animation: guided 1.35s infinite; }
+
+@media (max-width: 700px) {
+  .end-card { padding: 18px 14px 16px; }
+  .end-card h2 { font-size: 22px; }
+  .won-seals { grid-template-columns: 1fr; gap: 8px; }
+  .won-seals .seal { width: 34px; height: 34px; }
+  .deal { grid-template-columns: 1fr; gap: 8px; }
+  .rcard { aspect-ratio: auto; flex-direction: row; gap: 10px; padding: 8px 12px 8px 8px; text-align: left; background-image: none; box-shadow: inset 4px 0 0 var(--accent), 0 3px 10px rgba(28, 40, 59, 0.16); }
+  .rcard:hover, .rcard:focus-visible { transform: none; }
+  .rcard-tag { display: none; }
+  .rcard-icon { width: 58px; margin: 0; }
+  .rcard-slot { flex-direction: row; }
+  .rcard-slot .paper-link { flex: none; width: 64px; padding: 0 4px; line-height: 1.2; }
+  .map-head { grid-template-columns: auto 1fr; padding: 10px 10px 0; gap: 6px; }
+  .map-head h2 { font-size: 21px; text-align: right; }
+  .map-doors { grid-column: 1 / -1; justify-self: stretch; justify-content: flex-end; }
+  .map-doors .gold-purse { margin-right: auto; }
+  .book-tray { padding: 26px 20px; }
+  .leaf { --w: 160; --lean: 18; height: 290px; }
+  .leaf .sheet { width: 134px; }
+  .map-foot { padding: 0 12px 12px; font-size: 12.5px; }
+  .ending-words h2 { font-size: 22px; }
+  .shop-grid { grid-template-columns: 1fr 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ending * { animation-delay: 0s !important; animation-duration: 1ms !important; }
+  .guided { animation: none; outline: 3px solid var(--vermilion); outline-offset: 2px; }
+  .won-seals .fresh .seal { animation: none; }
+  .leaf, .desk-link, .rcard { transition: none; }
+}
+
+/* A phone: the title picture is too small to carry the menu, so the menu stands under it on the desk. */
+@media (max-width: 700px) {
+  #main-menu .menu-card:not(.is-settings) {
+    aspect-ratio: auto;
+    max-height: none;
+    clip-path: none;
+    box-shadow: none;
+    padding: calc((100vw - 48px) * 0.5625 + 18px) 0 0;
+    background: url('/ui/title_screen_bg.jpg') top / 100% auto no-repeat;
+  }
+  .menu-page[data-page="main"] { flex-direction: column; gap: 2px; }
+  #main-menu .menu-link { font-size: 19px; padding: 9px 18px; }
+  #main-menu .menu-link::after { display: none; }
+}

@@ -4,13 +4,15 @@ import { TOWER_INFO, FOLD_INFO, FREE_PLAY_RULES } from './collectionData.ts';
 import type { EntryInfo } from './collectionData.ts';
 import { evaluatePointThroughFolds, updateFoldFrames } from './foldEngine.ts';
 import type { FoldInput, FoldType } from './foldEngine.ts';
-import { createBeetleMesh } from './origamiModels.ts';
-import type { EnemyLeg, PaperMats } from './origamiModels.ts';
-import type { TowerDef } from './gameDefs.ts';
+import type { PaperMats } from './origamiModels.ts';
+import { TOWER_DEFS, type TowerDef } from './gameDefs.ts';
 import { byId, need } from './dom.ts';
 import { t, LANG } from './i18n.ts';
 import { masteryText } from './mastery.ts';
+import { closeLayer, openLayer } from './ui/layers.ts';
 import type { TowerKey } from './gameDefs.ts';
+import { UNDERSIDE, createBeetleMesh } from './view/models/beetle.ts';
+import { ENEMY_REST, TOWER_REST } from './view/models/kit.ts';
 
 export type FoldToolDef = { name: string; role: string; cost: number };
 export type CollectionOptions = {
@@ -19,8 +21,8 @@ export type CollectionOptions = {
   kirigamiDef: FoldToolDef;
   meshFactories: Record<string, (mats: PaperMats) => THREE.Group>;
   mats: PaperMats;
-  onOpen: () => void;
-  onClose: () => void;
+  /** Called when the browser gives it no WebGL context. */
+  onNoGraphics: () => void;
 };
 
 type Tab = 'tower' | 'fold';
@@ -43,7 +45,7 @@ type Disposable = THREE.Object3D & { geometry?: THREE.BufferGeometry; material?:
 // Gleiche Swatch-Klassen wie die Dock-Buttons in index.html.
 const SWATCH: Record<string, string> = {
   watchtower: 'white', crane: 'blue', mortar: 'ochre', prism: 'prism', ink: 'ink',
-  ridge: 'ridge', snapper: 'snapper', stapler: 'stapler',
+  ridge: 'ridge', snapper: 'snapper', stapler: 'stapler', pinwheel: 'pinwheel', lantern: 'lantern',
   wall: 'terra', pleat: 'pleat', flip: 'flip', kirigami: 'kirigami',
 };
 
@@ -75,7 +77,7 @@ function towerStats(d: TowerDef): Stat[] {
   const damage = d.damage || d.snap?.damage || 0;
   const rows: [string, number, string][] = [
     [t('Kosten'), d.cost, t('{n} Papier', { n: d.cost })],
-    [t('Reichweite'), d.range, fmt(d.range)],
+    [d.glow ? t('Schein') : t('Reichweite'), d.range, fmt(d.range)],
     [t('Tempo'), d.fireRate, `${fmt(d.fireRate.toFixed(1))}/s`],
     [t('Schaden'), damage, fmt(damage)],
     [t('Fläche'), d.splash, fmt(d.splash)],
@@ -118,7 +120,7 @@ function detailHtml(e: Entry) {
       <span class="relic-tag">${e.role}</span>
     </div>
     <div class="collection-chips">${chips}</div>
-    ${e.kind === 'tower' ? `<div class="collection-tags"><span class="relic-tag">${masteryText(e.id as TowerKey).head}</span><span class="relic-tag">${masteryText(e.id as TowerKey).bonus}</span></div>` : ''}
+    ${e.kind === 'tower' && !TOWER_DEFS[e.id as TowerKey].glow ? `<div class="collection-tags"><span class="relic-tag">${masteryText(e.id as TowerKey).head}</span><span class="relic-tag">${masteryText(e.id as TowerKey).bonus}</span></div>` : ''}
     <p class="collection-blurb">${t(e.info.blurb)}</p>
     ${e.info.pros.length || e.info.cons.length ? `<div class="collection-proscons">
       <div class="collection-pros"><h4>${t('Stärken')}</h4><ul>${li(e.info.pros)}</ul></div>
@@ -215,21 +217,11 @@ function createRing(color: number, inner: number, outer: number) {
   return ring;
 }
 
-function walkLegs(beetle: THREE.Group, cycle: number) {
-  const { bodyGroup, legs } = beetle.userData as { bodyGroup: THREE.Group; legs: EnemyLeg[] };
-  bodyGroup.rotation.z = Math.sin(cycle) * 0.14;
-  for (const l of legs) {
-    l.pivot.rotation.y = Math.sin(cycle + l.phase) * 0.42;
-    l.pivot.rotation.z = Math.max(0, Math.cos(cycle + l.phase)) * l.side * 0.25;
-  }
-}
-
 // ---------------------------------------------------------------- Modul
 
-export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactories, mats, onOpen, onClose }: CollectionOptions) {
+export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactories, mats, onNoGraphics }: CollectionOptions) {
   const entries = buildEntries(towerDefs, foldDefs, kirigamiDef);
   const byTab: Record<Tab, Entry[]> = { tower: entries.filter((e) => e.kind === 'tower'), fold: entries.filter((e) => e.kind === 'fold') };
-  const sharedMats = new Set<THREE.Material>(Object.values(mats));
 
   const overlay = byId('collection-overlay');
   const card = need(overlay.querySelector<HTMLElement>('.collection-card'), '.collection-card missing from index.html');
@@ -271,7 +263,7 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
     scene = new THREE.Scene();
     scene.add(new THREE.HemisphereLight(0xfffaf0, 0xbab4a8, 0.92));
     for (const [color, intensity, x, y, z] of [
-      [0xfff5e4, 1.35, 11, 19, 8],
+      [0xfff5e4, 2.4, 11, 19, 8],
       [0xdce6f2, 0.45, -10, 8, -10],
       [0xfff1e4, 0.85, -6, -15, -8],
     ]) {
@@ -341,14 +333,16 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
     controls.saveState();
   }
 
-  // Gleiche Regel wie disposeObject3D in main.ts: geteilte Geometrien und mats-Materialien bleiben.
+  // Gleiche Regel wie disposeObject3D in main.ts: was als geteilt markiert ist, bleibt.
   function clearContent() {
     content.traverse((obj) => {
+      if (obj instanceof THREE.SkinnedMesh) obj.skeleton.dispose();
       const o: Disposable = obj; // meshes, lines and points all carry geometry and material
       if (o.geometry && !o.geometry.userData?.shared) o.geometry.dispose();
       for (const m of ([] as THREE.Material[]).concat(o.material ?? [])) {
-        if (sharedMats.has(m)) continue;
-        (m as THREE.Material & { map?: THREE.Texture | null }).map?.dispose();
+        if (m.userData.shared) continue;
+        const { map } = m as THREE.Material & { map?: THREE.Texture | null };
+        if (map && !map.userData.shared) map.dispose(); // a glowing piece's own material still points at the shared washi
         m.dispose();
       }
     });
@@ -375,11 +369,11 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
       content.add(tile, tower);
       const box = new THREE.Box3().setFromObject(tower);
       frameCamera((box.min.y + box.max.y) / 2, 2.2);
-      return (time) => {
+      return (time, dt) => {
         tower.position.y = 0.03 + Math.sin(time * 1.6) * 0.03;
-        // Read per frame: the GLB head replaces the fallback head once the model has loaded.
         const head = tower.userData.head;
         if (head) head.rotation.y = Math.sin(time * 1.2) * 0.5;
+        tower.userData.animate?.({ ...TOWER_REST, t: time, dt, lit: true });
       };
     },
 
@@ -405,8 +399,9 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
 
     pleat() {
       const sheet = createSheet(content, 'pleat');
-      const beetle = createBeetleMesh(mats);
-      beetle.scale.setScalar(0.9);
+      const beetle = createBeetleMesh();
+      const size = 0.9;
+      beetle.scale.setScalar(size);
       const inner = new THREE.Group();
       inner.rotation.y = Math.PI / 2; // Kopf zeigt +Z, der Käfer läuft aber in +x
       inner.add(beetle);
@@ -415,15 +410,15 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
       content.add(holder);
       frameCamera(0.8, 1);
       let x = -3.4;
-      let cycle = 0;
+      let walked = 0;
       return (time, dt, progress) => {
         sheet.setProgress(progress);
         // Wie im Spiel: halbes Tempo im Band, sobald die Falz zu mehr als der Hälfte steht.
         const speed = Math.abs(x) < 1.6 && progress >= 0.5 ? 0.8 : 1.6;
         x += speed * dt;
         if (x > 3.4) x = -3.4; // neue Runde: wieder links starten
-        cycle += dt * speed * 7.5;
-        walkLegs(beetle, cycle);
+        walked += speed * dt;
+        beetle.userData.animate({ ...ENEMY_REST, t: time, dt, moving: 1, phase: (walked / (beetle.userData.stride * size)) * Math.PI * 2 });
         evaluatePointThroughFolds(x, 0.15, 0, pos, quat, null, sheet.folds);
         holder.position.copy(pos);
         holder.quaternion.copy(quat);
@@ -432,7 +427,7 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
 
     flip() {
       const sheet = createSheet(content, 'flip', -1);
-      const beetle = createBeetleMesh(mats, false, true);
+      const beetle = createBeetleMesh(UNDERSIDE);
       const inner = new THREE.Group();
       inner.rotation.x = Math.PI; // Füße zeigen zum Blatt hoch
       inner.add(beetle);
@@ -447,7 +442,7 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
       let stampRound = -1;
       return (time, dt, progress) => {
         sheet.setProgress(progress);
-        walkLegs(beetle, time * 6);
+        beetle.userData.animate({ ...ENEMY_REST, t: time, dt, moving: 1, phase: time * 6 });
         evaluatePointThroughFolds(-2.2, -0.12, 0, pos, quat, null, sheet.folds);
         holder.position.copy(pos);
         holder.quaternion.copy(quat);
@@ -604,25 +599,22 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
 
   function onKeyDown(e: KeyboardEvent) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === 'Escape') close();
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       step(e.key === 'ArrowRight' ? 1 : -1);
     }
   }
 
-  // Alles hinter dem Overlay aus der Tab-Reihenfolge nehmen, damit Leertaste/Enter dort nichts auslöst.
-  const behind = () => ([...document.body.children] as HTMLElement[]).filter((el) => el !== overlay);
-
   function open() {
     if (opened) return;
+    try {
+      ensureRenderer();
+    } catch {
+      return onNoGraphics();
+    }
     opened = true;
-    overlay.classList.remove('hidden');
-    overlay.inert = false; // the main menu marks every other overlay inert, the collection included
-    for (const el of behind()) el.inert = true;
-    onOpen();
+    openLayer(overlay, close);
     window.addEventListener('keydown', onKeyDown);
-    ensureRenderer();
     hintEl.textContent = window.matchMedia('(pointer: fine)').matches
       ? t('Ziehen zum Drehen · Scrollen oder Pinch zum Zoomen · Doppelklick setzt zurück')
       : t('Wischen zum Drehen · Pinch zum Zoomen · Doppeltipp setzt zurück');
@@ -643,9 +635,7 @@ export function createCollection({ towerDefs, foldDefs, kirigamiDef, meshFactori
     for (const pointerId of activePointers) canvas.dispatchEvent(new PointerEvent('pointercancel', { pointerId }));
     activePointers.clear();
     window.removeEventListener('keydown', onKeyDown);
-    overlay.classList.add('hidden');
-    for (const el of behind()) el.inert = false;
-    onClose();
+    closeLayer(overlay);
   }
 
   // ---- Klicks

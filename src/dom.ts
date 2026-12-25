@@ -10,3 +10,7 @@ export function need<T>(el: T | null, msg: string): T {
   if (el == null) throw new Error(msg);
   return el;
 }
+
+const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+/** For text that may come from a level file and still has to go through innerHTML or an attribute. */
+export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => ENTITIES[c]);

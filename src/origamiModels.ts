@@ -62,8 +62,8 @@ function loadLandmarkGlbTemplate(name: string) {
   return loadGlbByUrl(`landmark:${name}`, `${LANDMARK_MODEL_BASE}${name}.glb`);
 }
 
-// Preload the 7 handcrafted tower GLBs (the ink brush loads its parts itself) + 5 enemy GLBs + 2 landmark GLBs on startup
-['watchtower', 'crane', 'mortar', 'prism', 'ridge', 'snapper', 'stapler'].forEach(
+// Preload the 6 tower GLBs the game uses (the ink brush loads its parts itself, the watchtower is folded in code) + 5 enemy GLBs + 2 landmark GLBs on startup
+['crane', 'mortar', 'prism', 'ridge', 'snapper', 'stapler'].forEach(
   (n) => loadTowerGlbTemplate(n)
 );
 ['beetle_standard', 'beetle_underside', 'beetle_chewer', 'glider', 'scorpion_boss'].forEach(
@@ -138,11 +138,12 @@ function enhanceOrigamiGlbMaterial(srcMat: THREE.Material | undefined, nodeName 
     m.roughness = Math.max(m.roughness, 0.86);
     m.metalness = Math.min(m.metalness, 0.06);
     m.normalScale.set(1.3, 1.3);
-    m.sheen = 0.38;
+    m.sheen = 0.1;
     m.sheenRoughness = 0.82;
     m.sheenColor.setHex(0xfff9ee);
     m.envMapIntensity = 0.65;
   }
+  for (const tex of [m.map, m.normalMap]) if (tex) tex.anisotropy = 16;
   m.needsUpdate = true;
   return m;
 }
@@ -477,6 +478,7 @@ export function createCraneMesh(mats: PaperMats) {
   const w3Geo = makeTri([0.46, 0.28, -0.06, 0.76, 0.44, -0.34, 0.0, 0.02, -0.24]);
 
   const wingMat = mats.slateBlue.clone();
+  delete wingMat.userData.shared; // the copy belongs to this piece
   wingMat.side = THREE.DoubleSide;
 
   for (const side of [1, -1]) {
@@ -1058,8 +1060,10 @@ export function createGliderMesh(mats: PaperMats) {
   const group = new THREE.Group();
 
   const wingMat = mats.beetleCharcoal.clone();
+  delete wingMat.userData.shared; // the copy belongs to this piece
   wingMat.side = THREE.DoubleSide;
   const keelMat = mats.whitePaper.clone();
+  delete keelMat.userData.shared; // the copy belongs to this piece
   keelMat.side = THREE.DoubleSide;
 
   const makeTri = (pts: number[]) => {

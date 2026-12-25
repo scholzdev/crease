@@ -1,9 +1,11 @@
 // ============================================================
-// PROCEDURAL PAPER SOUND EFFECTS + PERSISTENT MUTE
+// AUDIO OUTPUT: context, volumes, mute, music. Which sound answers what is decided in view/sounds.ts.
 // ============================================================
 import { readStored, writeStored } from './storage.ts';
+import { createDesk, duck, warmSfx, type Desk } from './view/sfx.ts';
+import { createSounds, listenForClicks } from './view/sounds.ts';
 
-let audioCtx: AudioContext | null = null;
+let out: { ctx: AudioContext; desk: Desk; music: GainNode } | null = null;
 let muted = readStored('crease_muted') === '1';
 let musicVolume = Math.max(0, Math.min(1, Number(readStored('crease_vol_music') ?? '0.35')));
 let sfxVolume = Math.max(0, Math.min(1, Number(readStored('crease_vol_sfx') ?? '0.8')));
@@ -20,6 +22,7 @@ export function getSfxVolume() { return sfxVolume; }
 export function setSfxVolume(v: number) {
   sfxVolume = Math.max(0, Math.min(1, v));
   writeStored('crease_vol_sfx', String(sfxVolume));
+  out?.desk.setVolume(sfxVolume);
   return sfxVolume;
 }
 
@@ -37,7 +40,7 @@ function ensureBgm() {
   return bgm;
 }
 
-export function startBgm() {
+function startBgm() {
   if (muted) return;
   const el = ensureBgm();
   if (el.paused) {
@@ -45,16 +48,37 @@ export function startBgm() {
   }
 }
 
+/** The sound desk, or null while nothing can sound: before the first gesture, muted, or not running yet. */
+function soundDesk(): Desk | null {
+  return !muted && out?.ctx.state === 'running' ? out.desk : null;
+}
+
+/** Holds music and busy-wave texture back for a moment, so one big sound stands free. */
+function duckFor(secs: number) {
+  if (!out) return;
+  duck(out.music, 0.5, secs);
+  duck(out.desk.texture, 0.45, secs);
+}
+
+// Browsers only let audio start from a real gesture, and a context made earlier logs a warning. A touch counts on
+// release, Escape never does, so every event asks again until the context runs. It stays listening because iOS
+// suspends the context behind a phone call or a locked screen.
+function unlock() {
+  if (muted || navigator.userActivation?.hasBeenActive === false) return;
+  if (!out) {
+    const ctx = new AudioContext();
+    const music = ctx.createGain();
+    music.connect(ctx.destination);
+    ctx.createMediaElementSource(ensureBgm()).connect(music);
+    out = { ctx, music, desk: createDesk(ctx, ctx.destination) };
+    out.desk.setVolume(sfxVolume);
+  }
+  if (out.ctx.state !== 'running') out.ctx.resume().catch(() => {});
+  startBgm();
+}
 if (typeof window !== 'undefined') {
-  const unlock = () => {
-    startBgm();
-    if (bgm && !bgm.paused) {
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
-    }
-  };
-  window.addEventListener('pointerdown', unlock, { passive: true });
-  window.addEventListener('keydown', unlock, { passive: true });
+  for (const type of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(type, unlock, { passive: true, capture: true });
+  if (!muted) setTimeout(warmSfx, 1500); // after the level has loaded, while the menu is up
 }
 
 export function isMuted() {
@@ -64,11 +88,12 @@ export function isMuted() {
 export function setMuted(val: unknown) {
   muted = !!val;
   writeStored('crease_muted', muted ? '1' : '0');
-  if (bgm) {
-    if (muted) bgm.pause();
-    else bgm.play().catch(() => {});
-  } else if (!muted) {
-    startBgm();
+  out?.desk.setVolume(muted ? 0 : sfxVolume);
+  if (muted) {
+    bgm?.pause();
+  } else {
+    unlock();
+    warmSfx();
   }
   return muted;
 }
@@ -77,50 +102,7 @@ export function toggleMuted() {
   return setMuted(!muted);
 }
 
-function ensureAudio() {
-  if (muted) return;
-  if (!audioCtx) {
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (Ctx) audioCtx = new Ctx();
-  }
-  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-}
-
-export function playPaperFoldSound(heavy = false) {
-  if (muted) return;
-  ensureAudio();
-  if (!audioCtx) return;
-  const dur = heavy ? 0.28 : 0.2;
-  const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * dur, audioCtx.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < data.length; i++) {
-    const t = i / data.length;
-    const env = Math.sin(t * Math.PI) * Math.pow(1 - t, 0.7);
-    data[i] = (Math.random() * 2 - 1) * env * (heavy ? 0.28 : 0.16) * sfxVolume;
-  }
-  const src = audioCtx.createBufferSource();
-  src.buffer = buf;
-  const filter = audioCtx.createBiquadFilter();
-  filter.type = 'bandpass';
-  filter.frequency.setValueAtTime(heavy ? 420 : 1200, audioCtx.currentTime);
-  filter.frequency.exponentialRampToValueAtTime(heavy ? 180 : 650, audioCtx.currentTime + dur);
-  filter.Q.value = 1.4;
-  src.connect(filter).connect(audioCtx.destination);
-  src.start();
-}
-
-export function playShotSound(pitch = 620) {
-  if (muted) return;
-  ensureAudio();
-  if (!audioCtx) return;
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.type = 'triangle';
-  osc.frequency.setValueAtTime(pitch, audioCtx.currentTime);
-  osc.frequency.exponentialRampToValueAtTime(pitch * 0.45, audioCtx.currentTime + 0.06);
-  gain.gain.setValueAtTime(0.055 * sfxVolume, audioCtx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.065);
-  osc.connect(gain).connect(audioCtx.destination);
-  osc.start();
-  osc.stop(audioCtx.currentTime + 0.07);
-}
+/** The creak of a flap under the hand, 0..1; 0 ends it. */
+export const creakPaper = (strain: number) => soundDesk()?.tension(strain);
+export const { playSimEvent, playUi } = createSounds(soundDesk, duckFor);
+if (typeof document !== 'undefined') listenForClicks(playUi);

@@ -1,5 +1,4 @@
-// Board size, tower stats and geometry helpers shared by the game (main.ts) and scripts/verify_balance.ts,
-// so the balance check always tests the numbers the game uses.
+// Board size, tower stats and geometry helpers shared by the simulation (sim/), the view and the UI.
 
 import type { FoldType } from './foldEngine.ts';
 
@@ -7,7 +6,7 @@ export const BOARD_SIZE = 16;
 export const GRID_N = 8;
 export const TILE_SIZE = BOARD_SIZE / GRID_N; // 2.0
 
-export type TowerKey = 'watchtower' | 'crane' | 'mortar' | 'prism' | 'ink' | 'ridge' | 'snapper' | 'stapler';
+export type TowerKey = 'watchtower' | 'crane' | 'mortar' | 'prism' | 'ink' | 'ridge' | 'snapper' | 'stapler' | 'pinwheel' | 'lantern';
 
 export interface TowerDef {
   name: string;
@@ -21,13 +20,22 @@ export interface TowerDef {
   color: number;
   wallNote: string;
   groundOnly?: boolean;
+  /** Its shots fly over a paper ridge; every other tower needs to see its target. */
+  lobs?: boolean;
   flatOnly?: boolean;
   pierce?: boolean;
   onFold?: FoldType[];
   siteHint?: string;
   snap?: { radius: number; damage: number };
   slow?: { mult: number; time: number };
+  /** No shot: a gust in its front cone moves walkers `push` along their road the way it faces, `high` from a wall or a pedestal; one enemy at most every `again` seconds. */
+  gust?: { push: number; high: number; again: number };
+  /** No shot: within `radius` of it the paper lets everything through, so every tower hits walkers on the other face and under a flap there. */
+  glow?: { radius: number };
 }
+
+/** How far a lantern's light falls. The sim and the glow on the paper both read it from the lantern's `glow`. */
+const LANTERN_GLOW = 2.6;
 
 export const TOWER_DEFS: Record<TowerKey, TowerDef> = {
   watchtower: {
@@ -65,6 +73,7 @@ export const TOWER_DEFS: Record<TowerKey, TowerDef> = {
     splash: 1.65,
     color: 0xc99649,
     groundOnly: true,
+    lobs: true,
     wallNote: 'An 90°-Wand: Rote Piercing-Linie quer übers Blatt!',
   },
   prism: {
@@ -90,6 +99,7 @@ export const TOWER_DEFS: Record<TowerKey, TowerDef> = {
     splash: 1.35,
     color: 0x22294a,
     groundOnly: true,
+    lobs: true,
     wallNote: '180°-Flip stempelt nasse Tinte als Rorschach-Kopie an die Spiegelstelle über der Falzlinie!',
   },
   ridge: {
@@ -138,6 +148,32 @@ export const TOWER_DEFS: Record<TowerKey, TowerDef> = {
     wallNote: 'Nur auf flachem Papier. Billig, schnell, bremst leicht.',
     siteHint: 'Der Tacker braucht flaches Papier.',
   },
+  pinwheel: {
+    name: 'Windrad',
+    role: 'Kein Schaden · bläst, wohin es zeigt',
+    cost: 70,
+    range: 4.2,
+    fireRate: 1 / 2.6,
+    damage: 0,
+    projSpeed: 0,
+    splash: 0,
+    color: 0xf0502c,
+    gust: { push: 1.1, high: 1.9, again: 3 },
+    wallNote: 'Der Wind weht, wohin das Windrad zeigt: Gegenwind wirft Käfer zurück, Rückenwind trägt sie voran. Wer an einer Wand hängt, stürzt ab, außer der Wind drückt ihn an sie. Von oben bläst es weiter.',
+  },
+  lantern: {
+    name: 'Laterne',
+    role: 'Kein Schaden · scheint durch Papier',
+    cost: 65,
+    range: LANTERN_GLOW,
+    fireRate: 0,
+    damage: 0,
+    projSpeed: 0,
+    splash: 0,
+    color: 0xd4ad5a,
+    glow: { radius: LANTERN_GLOW },
+    wallNote: 'In ihrem Schein treffen deine Türme auch, wer unter dem Papier läuft oder unter einer Klappe steckt. Sie leuchtet auch selbst durch eine Klappe hindurch.',
+  },
 };
 
 export interface Point2 {
@@ -171,7 +207,6 @@ export interface InkType {
   slow: number;
   dps: number;
   dur: number;
-  unlock: string | null;
   desc: string;
   vuln?: number;
   bothSides?: boolean;
@@ -180,10 +215,10 @@ export interface InkType {
 }
 
 export const INK_TYPES: Record<InkKey, InkType> = {
-  indigo: { short: 'Indigo', name: 'Indigo', color: 0x22294a, core: 0xd9ad55, slow: 0.6, dps: 15, dur: 9.5, unlock: null, desc: 'Bremst Käfer um 40 % und ätzt 15 Schaden pro Sekunde.' },
-  red: { short: 'Rot', name: 'Siegellack-Rot', color: 0x9e2f27, core: 0xe0a07a, slow: 1, dps: 0, vuln: 1.35, dur: 9.5, unlock: 'puzzle-2', desc: 'Kein eigener Schaden, aber Käfer in der Pfütze nehmen +35 % Schaden von allen Türmen.' },
-  turquoise: { short: 'Türkis', name: 'Türkis', color: 0x2f9c94, core: 0xbfe8e2, slow: 0.75, dps: 8, dur: 9.5, bothSides: true, unlock: 'puzzle-4', desc: 'Sickert durchs Papier: wirkt oben und unten zugleich, dafür schwächer (−25 % Tempo, 8/s).' },
-  gold: { short: 'Gold', name: 'Blattgold', color: 0xc99649, core: 0xf6e2a8, slow: 1, dps: 5, goldMult: 1.6, dur: 9.5, unlock: 'puzzle-6', desc: 'Käfer, die auf der Pfütze sterben, geben +60 % Papier.' },
-  ember: { short: 'Glut', name: 'Glut', color: 0x2a1d1a, core: 0xff6a2a, slow: 1, dps: 35, dur: 4, igniteRadius: 2.4, unlock: 'puzzle-8', desc: 'Brennt 35 Schaden pro Sekunde für 4 Sekunden und entzündet Pfützen in der Nähe.' },
+  indigo: { short: 'Indigo', name: 'Indigo', color: 0x22294a, core: 0xd9ad55, slow: 0.6, dps: 15, dur: 9.5, desc: 'Bremst Käfer um 40 % und ätzt 15 Schaden pro Sekunde.' },
+  red: { short: 'Rot', name: 'Siegellack-Rot', color: 0x9e2f27, core: 0xe0a07a, slow: 1, dps: 0, vuln: 1.35, dur: 9.5, desc: 'Kein eigener Schaden, aber Käfer in der Pfütze nehmen +35 % Schaden von allen Türmen.' },
+  turquoise: { short: 'Türkis', name: 'Türkis', color: 0x2f9c94, core: 0xbfe8e2, slow: 0.75, dps: 8, dur: 9.5, bothSides: true, desc: 'Sickert durchs Papier: wirkt oben und unten zugleich, dafür schwächer (−25 % Tempo, 8/s).' },
+  gold: { short: 'Gold', name: 'Blattgold', color: 0xc99649, core: 0xf6e2a8, slow: 1, dps: 5, goldMult: 1.6, dur: 9.5, desc: 'Käfer, die auf der Pfütze sterben, geben +60 % Papier.' },
+  ember: { short: 'Glut', name: 'Glut', color: 0x2a1d1a, core: 0xff6a2a, slow: 1, dps: 35, dur: 4, igniteRadius: 2.4, desc: 'Brennt 35 Schaden pro Sekunde für 4 Sekunden und entzündet Pfützen in der Nähe.' },
 };
 export const INK_KEYS = Object.keys(INK_TYPES) as InkKey[];
