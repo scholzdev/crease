@@ -132,7 +132,7 @@ Abschüsse geben dauerhaft bis zu 12 % Schaden, dazu bis zu 36 % bis zum Neulade
 |---|---|
 | Typecheck | bestanden |
 | Build | bestanden, 1,04 MB JavaScript (331 kB komprimiert), 43 MB gesamt |
-| Tests | Falttest bestanden. Spieltest noch nicht ganz durchgelaufen, nach 10 Minuten 307 bestanden, 0 fehlgeschlagen |
+| Tests | bestanden: 428 Prüfungen, 0 fehlgeschlagen. Dauer 26 Minuten, doppelt so lang wie in `docs/campaign-plan.md` notiert |
 | Automatische Prüfung auf GitHub (CI) | nicht vorhanden |
 | README, `CLAUDE.md`, festgelegte Node-Version | nicht vorhanden |
 
